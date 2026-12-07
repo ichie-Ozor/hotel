@@ -264,7 +264,7 @@ function InventoryRoute({ children }) {
 
 function FinanceRoute({ children }) {
   const { user, loading } = useAuth();
-  console.log(user, "user", loading);
+  console.log(user, "userccc", loading);
   if (loading)
     return (
       <div className="min-h-screen flex items-center justify-center text-slate-500">
