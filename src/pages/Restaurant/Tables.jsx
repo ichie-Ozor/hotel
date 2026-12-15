@@ -3,6 +3,7 @@ import { tableService, sectionService } from "../../services/restaurantService";
 import TableCard from "./utilities/TableCard";
 import { Plus, X } from "lucide-react";
 import toast from "react-hot-toast";
+import { useAuth } from "../../context/AuthContext";
 
 const EMPTY_FORM = {
   tableNumber: "",
@@ -13,6 +14,9 @@ const EMPTY_FORM = {
 };
 
 export default function Tables() {
+  const { hasPermission } = useAuth();
+  const canCreateTable = hasPermission("restaurant.tables.create");
+  const canChangeStatus = hasPermission("restaurant.tables.update");
   const [tables, setTables] = useState([]);
   const [sections, setSections] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -111,7 +115,11 @@ export default function Tables() {
           )}
           <button
             onClick={() => setShowForm(true)}
-            className="flex items-center gap-2 bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-lg font-semibold text-sm"
+            disabled={!canCreateTable}
+            title={
+              canCreateTable ? undefined : "Your role cannot add tables"
+            }
+            className="flex items-center gap-2 bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg font-semibold text-sm"
           >
             <Plus size={16} /> New Table
           </button>
@@ -124,6 +132,7 @@ export default function Tables() {
             key={table._id}
             table={table}
             onStatusChange={handleStatusChange}
+            canChangeStatus={canChangeStatus}
           />
         ))}
         {filteredTables.length === 0 && (

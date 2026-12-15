@@ -83,6 +83,12 @@ const NAV = [
     permissions: ["kitchen.ingredient.view", "kitchen.stock.request"],
   },
   {
+    name: "Department Inventory",
+    path: "/inventory/departments",
+    icon: HiOutlineCube,
+    permissions: ["inventory.departments.view"],
+  },
+  {
     name: "Production",
     path: "/kitchen/production",
     icon: HiOutlineChartBar,
@@ -145,9 +151,9 @@ export default function KitchenLayout() {
   const current = items.find((item) => location.pathname.startsWith(item.path));
 
   const sidebar = (
-    <div className="flex h-full flex-col bg-slate-900 text-slate-200">
+    <div className="flex h-full flex-col bg-[#A8B7B3] text-slate-200">
       <div className="flex items-center gap-3 px-4 h-16 border-b border-white/10">
-        <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-primary-500 to-orange-500 flex items-center justify-center text-lg shadow-lg shadow-orange-900/30">
+        <div className="w-9 h-9 rounded-lg bg-[#202A2E] flex items-center justify-center text-lg shadow-lg shadow-orange-900/30">
           🍳
         </div>
         {sidebarOpen && (
@@ -175,13 +181,13 @@ export default function KitchenLayout() {
               className={`relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
                 active
                   ? "text-white"
-                  : "text-slate-400 hover:text-white hover:bg-white/5"
+                  : "text-[#168568] hover:text-white hover:bg-[#202A2E]/50"
               }`}
             >
               {active && (
                 <motion.span
                   layoutId="kitchen-nav-active"
-                  className="absolute inset-0 rounded-lg bg-primary-600/90 shadow-lg shadow-primary-900/30"
+                  className="absolute inset-0 rounded-lg bg-[#202A2E] border-2 border-[#F3F6F5] shadow-lg shadow-primary-900/30"
                   transition={{ type: "spring", stiffness: 400, damping: 32 }}
                 />
               )}

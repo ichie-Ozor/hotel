@@ -175,13 +175,23 @@ const getHeaders = () => {
   return headers;
 };
 
+// Endpoints where a 401 means "wrong email or password" (or a bad reset token),
+// not "your session expired". They must show the server message to the user
+// instead of reloading the page and hiding it.
+const PUBLIC_AUTH_PATHS = ["/auth/login", "/auth/forgot-password", "/auth/reset-password"];
+
+const isPublicAuthCall = (config) =>
+  PUBLIC_AUTH_PATHS.some((path) => String(config?.url || "").endsWith(path));
+
 // Helper to handle 401 Unauthorized globally and log errors
 const handleError = (err, errorCallback) => {
-  if (err.response?.status === 401) {
+  if (err.response?.status === 401 && !isPublicAuthCall(err.config)) {
     console.warn("401 Unauthorized: Clearing session and redirecting to login");
     localStorage.removeItem("hotel_user");
     localStorage.removeItem("token");
-    window.location.href = "/login";
+    if (!window.location.pathname.startsWith("/login")) {
+      window.location.href = "/login";
+    }
     return;
   }
 

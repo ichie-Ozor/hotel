@@ -66,6 +66,8 @@ export default function DepartmentManagers() {
     reason: "",
   });
   const [saving, setSaving] = useState(false);
+  const [managerPermissions, setManagerPermissions] = useState([]);
+  const [savingPermissions, setSavingPermissions] = useState(false);
 
   useEffect(() => {
     departmentSettingsService
@@ -92,6 +94,7 @@ export default function DepartmentManagers() {
           allowAssistantManagers: data.department.allowAssistantManagers !== false,
         });
         setAppointment((prev) => ({ ...prev, replace: false, userId: "" }));
+        setManagerPermissions(data.managerPermissions || []);
       })
       .catch((err) => setError(errorMessage(err, "Failed to load managers")))
       .finally(() => setLoading(false));
@@ -168,6 +171,32 @@ export default function DepartmentManagers() {
       load();
     } catch (err) {
       toast.error(errorMessage(err, "Failed to end the appointment"));
+    }
+  };
+
+  const canSetManagerPermissions = Boolean(detail?.canSetManagerPermissions);
+
+  const toggleManagerPermission = (key) =>
+    setManagerPermissions((current) =>
+      current.includes(key)
+        ? current.filter((value) => value !== key)
+        : [...current, key],
+    );
+
+  const saveManagerPermissions = async () => {
+    if (!selectedId) return;
+    setSavingPermissions(true);
+    try {
+      await workforceService.setManagerPermissions(
+        selectedId,
+        managerPermissions,
+      );
+      toast.success("Manager permissions updated");
+      load();
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to update the permissions"));
+    } finally {
+      setSavingPermissions(false);
     }
   };
 
@@ -326,6 +355,68 @@ export default function DepartmentManagers() {
                 </tbody>
               </table>
             </div>
+          </Panel>
+
+          <Panel className="p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-800">
+                  Manager permissions
+                </h2>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Extra permissions every manager of {detail.department.name}{" "}
+                  gets on top of their role. They apply only while the
+                  appointment is active.
+                </p>
+              </div>
+              <span className="text-xs text-slate-500">
+                {managerPermissions.length} selected
+              </span>
+            </div>
+
+            <div className="mt-3 grid gap-3 md:grid-cols-2 max-h-72 overflow-y-auto">
+              {(detail.permissionCatalogue?.groups || []).map((group) => (
+                <div
+                  key={group.module}
+                  className="rounded-lg border border-slate-200 p-3"
+                >
+                  <p className="text-xs font-semibold text-slate-700 mb-2">
+                    {group.label}
+                  </p>
+                  <div className="space-y-1">
+                    {group.permissions.map((permission) => (
+                      <label
+                        key={permission.key}
+                        className="flex items-start gap-2 text-xs text-slate-600"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={managerPermissions.includes(permission.key)}
+                          disabled={!canSetManagerPermissions || savingPermissions}
+                          onChange={() => toggleManagerPermission(permission.key)}
+                        />
+                        <span>{permission.description}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {canSetManagerPermissions ? (
+              <button
+                type="button"
+                className={`${buttonSecondary} mt-3`}
+                onClick={saveManagerPermissions}
+                disabled={savingPermissions}
+              >
+                {savingPermissions ? "Saving…" : "Save manager permissions"}
+              </button>
+            ) : (
+              <p className="text-[11px] text-slate-500 mt-3">
+                Only a hotel administrator can change these permissions.
+              </p>
+            )}
           </Panel>
 
           {canManage && (

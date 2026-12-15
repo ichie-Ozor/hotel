@@ -56,6 +56,12 @@ const NAV = [
     permissions: ["inventory.stores.view"],
   },
   {
+    name: "Department Inventory",
+    path: "/inventory/departments",
+    icon: HiOutlineCube,
+    permissions: ["inventory.departments.view"],
+  },
+  {
     name: "Suppliers",
     path: "/inventory/suppliers",
     icon: HiOutlineUserGroup,

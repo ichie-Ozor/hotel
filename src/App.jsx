@@ -51,6 +51,8 @@ import CheckOutPage from "./pages/reception/CheckOutPage";
 import FolioList from "./pages/reception/FolioList";
 import FolioDetail from "./pages/reception/FolioDetail";
 import InvoiceView from "./pages/reception/InvoiceView";
+import ReceptionHelp from "./pages/reception/Help";
+import ReceptionProfile from "./pages/reception/Profile";
 import ReservationDetail from "./pages/reception/ReservationDetail";
 import RoomDetail from "./pages/reception/RoomDetail";
 import CurrentGuests from "./pages/reception/CurrentGuests";
@@ -80,7 +82,6 @@ import HotelSettingsHub from "./pages/hotel-admin/SettingsHub";
 import HotelApprovalCenter from "./pages/hotel-admin/ApprovalCenter";
 import HotelApprovalWorkflows from "./pages/hotel-admin/ApprovalWorkflows";
 import HotelFinanceConfiguration from "./pages/hotel-admin/FinanceConfiguration";
-import HotelStaff from "./pages/hotel-admin/Staff";
 import HotelApprovalHistory from "./pages/hotel-admin/ApprovalHistory";
 import HotelNotifications from "./pages/hotel-admin/Notifications";
 import HotelNotificationPreferences from "./pages/hotel-admin/NotificationPreferences";
@@ -90,6 +91,53 @@ import HotelPeople from "./pages/hotel-admin/People";
 import DepartmentManagers from "./pages/hotel-admin/DepartmentManagers";
 import DepartmentSettingsShortcut from "./pages/hotel-admin/settings/DepartmentSettingsShortcut";
 import { homeRouteFor } from "./utils/homeRoute";
+import LeaveWorkspace from "./components/WorkspaceFallback";
+
+// The roles a workspace accepts. They use the role names the security module
+// stores, so an account created from a department (BARTENDER, CHEF, WAITER,
+// STOREKEEPER, HOUSEKEEPING_STAFF ...) opens its own module instead of being
+// refused and sent back and forth.
+const BAR_ROLES = ["BAR", "BAR_MANAGER", "BARTENDER"];
+const RESTAURANT_ROLES = [
+  "RESTAURANT",
+  "RESTAURANT_MANAGER",
+  "WAITER",
+  "CASHIER",
+];
+const KITCHEN_ROLES = [
+  "KITCHEN",
+  "KITCHEN_MANAGER",
+  "CHEF",
+  "kitchen_manager",
+  "head_chef",
+  "sous_chef",
+  "chef",
+  "cook",
+  "kitchen_assistant",
+  "pastry_chef",
+  "grill_chef",
+  "kitchen_steward",
+  "kitchen_supervisor",
+];
+const INVENTORY_ROLES = ["STORE_MANAGER", "STOREKEEPER"];
+const FINANCE_ROLES = ["FINANCE_MANAGER", "ACCOUNTANT", "AUDITOR"];
+const RECEPTION_ROLES = [
+  "RECEPTION_MANAGER",
+  "RECEPTIONIST",
+  "HOUSEKEEPING_MANAGER",
+  "HOUSEKEEPING_STAFF",
+];
+const PRIVILEGED_ROLE_LIST = ["ADMIN", "SUPER_ADMIN", "MANAGER"];
+
+/** True when the account holds a permission, from the server's resolved list. */
+const grantedPermissions = (user) =>
+  user?.effectivePermissions || user?.permissions || [];
+
+const holdsPermission = (user, prefix) =>
+  grantedPermissions(user).some(
+    (permission) =>
+      permission === "*" || String(permission).startsWith(prefix),
+  );
 
 // --- Inventory Pages ---
 import InventoryLayout from "./pages/inventory/InventoryLayout";
@@ -97,6 +145,7 @@ import InventoryDashboard from "./pages/inventory/Dashboard";
 import InventoryItems from "./pages/inventory/Items";
 import InventoryCategories from "./pages/inventory/Categories";
 import InventoryStores from "./pages/inventory/Stores";
+import InventoryDepartmentInventory from "./pages/inventory/DepartmentInventory";
 import InventorySuppliers from "./pages/inventory/Suppliers";
 import InventoryRequisitions from "./pages/inventory/Requisitions";
 import InventoryPurchaseOrders from "./pages/inventory/PurchaseOrders";
@@ -199,8 +248,30 @@ function AdminRoute({ children }) {
     );
   if (!user) return <Navigate to="/login" />;
   if (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN") {
-    return <Navigate to="/reception/dashboard" />;
+    return <LeaveWorkspace user={user} module="/admin" />;
   }
+  return children;
+}
+
+function ReceptionRoute({ children }) {
+  const { user, loading, hasPermission } = useAuth();
+  if (loading)
+    return (
+      <div className="min-h-screen flex items-center justify-center text-slate-500">
+        Loading...
+      </div>
+    );
+  if (!user) return <Navigate to="/login" />;
+
+  const mayEnterReception =
+    [...PRIVILEGED_ROLE_LIST, ...RECEPTION_ROLES].includes(user.role) ||
+    hasPermission("reception.view");
+
+  if (!mayEnterReception) {
+    // Send the user to their own workspace, never back to this one.
+    return <LeaveWorkspace user={user} module="/reception" />;
+  }
+
   return children;
 }
 
@@ -215,25 +286,12 @@ function KitchenRoute({ children }) {
     );
   if (!user) return <Navigate to="/login" />;
 
-  const allowedKitchenRoles = [
-    "ADMIN",
-    "SUPER_ADMIN",
-    "KITCHEN",
-    "kitchen_manager",
-    "head_chef",
-    "sous_chef",
-    "chef",
-    "cook",
-    "kitchen_assistant",
-    "pastry_chef",
-    "grill_chef",
-    "kitchen_steward",
-    "kitchen_supervisor",
-  ];
+  const mayEnterKitchen =
+    [...PRIVILEGED_ROLE_LIST, ...KITCHEN_ROLES].includes(user.role) ||
+    holdsPermission(user, "kitchen.");
 
-  if (!allowedKitchenRoles.includes(user.role)) {
-    // Redirect unauthorized users to reception dashboard (or adjust to their default)
-    return <Navigate to="/reception/dashboard" />;
+  if (!mayEnterKitchen) {
+    return <LeaveWorkspace user={user} module="/kitchen" />;
   }
 
   return children;
@@ -249,22 +307,18 @@ function InventoryRoute({ children }) {
     );
   if (!user) return <Navigate to="/login" />;
 
-  const isInventoryAdmin = ["ADMIN", "SUPER_ADMIN", "MANAGER"].includes(
-    user.role,
-  );
-  const hasInventoryPermission = (user.permissions || []).some((permission) =>
-    String(permission).startsWith("inventory."),
-  );
+  const mayEnterInventory =
+    [...PRIVILEGED_ROLE_LIST, ...INVENTORY_ROLES].includes(user.role) ||
+    holdsPermission(user, "inventory.");
 
-  if (!isInventoryAdmin && !hasInventoryPermission) {
-    return <Navigate to="/reception/dashboard" />;
+  if (!mayEnterInventory) {
+    return <LeaveWorkspace user={user} module="/inventory" />;
   }
   return children;
 }
 
 function FinanceRoute({ children }) {
   const { user, loading } = useAuth();
-  console.log(user, "userccc", loading);
   if (loading)
     return (
       <div className="min-h-screen flex items-center justify-center text-slate-500">
@@ -273,15 +327,12 @@ function FinanceRoute({ children }) {
     );
   if (!user) return <Navigate to="/login" />;
 
-  const isFinanceAdmin = ["ADMIN", "SUPER_ADMIN", "FINANCE_MANAGER"].includes(
-    user.role,
-  );
-  const hasFinancePermission = (user.permissions || []).some((permission) =>
-    String(permission).startsWith("finance."),
-  );
-  console.log(isFinanceAdmin, "fas htyffff", hasFinancePermission);
-  if (!isFinanceAdmin && !hasFinancePermission) {
-    return <Navigate to="/reception/dashboard" />;
+  const mayEnterFinance =
+    [...PRIVILEGED_ROLE_LIST, ...FINANCE_ROLES].includes(user.role) ||
+    holdsPermission(user, "finance.");
+
+  if (!mayEnterFinance) {
+    return <LeaveWorkspace user={user} module="/finance" />;
   }
   return children;
 }
@@ -302,7 +353,7 @@ function SecurityRoute({ children }) {
     granted.includes("*") ||
     granted.some((permission) => String(permission).startsWith("security."));
 
-  if (!mayEnterSecurity) return <Navigate to="/reception/dashboard" />;
+  if (!mayEnterSecurity) return <LeaveWorkspace user={user} module="/security" />;
   return children;
 }
 
@@ -337,7 +388,8 @@ function HotelAdminRoute({ children }) {
         APPROVAL_ACCESS.includes(permission),
     );
 
-  if (!mayEnterHotelAdmin) return <Navigate to="/reception/dashboard" />;
+  if (!mayEnterHotelAdmin)
+    return <LeaveWorkspace user={user} module="/hotel-admin" />;
   return children;
 }
 
@@ -430,7 +482,7 @@ function ReportsRoute({ children }) {
     granted.includes("*") ||
     granted.some((permission) => String(permission).startsWith("reports."));
 
-  if (!mayEnterReports) return <Navigate to="/reception/dashboard" />;
+  if (!mayEnterReports) return <LeaveWorkspace user={user} module="/reports" />;
   return children;
 }
 
@@ -522,7 +574,8 @@ export default function App() {
               element={<HotelDepartmentOverview />}
             />
             <Route path="outlets" element={<HotelOutlets />} />
-            <Route path="staff" element={<HotelStaff />} />
+            {/* Staff now lives on the People screen. */}
+            <Route path="staff" element={<Navigate to="/hotel-admin/people" replace />} />
             <Route path="users" element={<SecurityUsers />} />
             <Route path="roles" element={<SecurityRoles />} />
             <Route path="settings" element={<HotelSettings />} />
@@ -571,9 +624,9 @@ export default function App() {
           <Route
             path="/reception"
             element={
-              <ProtectedRoute>
+              <ReceptionRoute>
                 <ReceptionLayout />
-              </ProtectedRoute>
+              </ReceptionRoute>
             }
           >
             <Route index element={<Navigate to="dashboard" />} />
@@ -597,6 +650,8 @@ export default function App() {
             <Route path="invoices/:id" element={<InvoiceView />} />
             <Route path="activity" element={<ActivityLog />} />
             <Route path="settings" element={<ReceptionSettings />} />
+            <Route path="help" element={<ReceptionHelp />} />
+            <Route path="profile" element={<ReceptionProfile />} />
           </Route>
 
           {/* Kitchen Routes */}
@@ -671,6 +726,10 @@ export default function App() {
             <Route path="categories" element={<InventoryCategories />} />
             <Route path="stores" element={<InventoryStores />} />
             <Route path="stores/:id" element={<InventoryStores />} />
+            <Route
+              path="departments"
+              element={<InventoryDepartmentInventory />}
+            />
             <Route path="suppliers" element={<InventorySuppliers />} />
             <Route path="suppliers/:id" element={<InventorySuppliers />} />
             <Route path="requisitions" element={<InventoryRequisitions />} />

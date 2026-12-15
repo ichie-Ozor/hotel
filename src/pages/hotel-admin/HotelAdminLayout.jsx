@@ -11,7 +11,6 @@ import {
   HiOutlineShoppingBag,
   HiOutlineUsers,
   HiOutlineChartBar,
-  HiOutlineIdentification,
   HiOutlineAdjustments,
   HiOutlineCurrencyDollar,
   HiOutlineLockClosed,
@@ -90,12 +89,6 @@ const navItems = [
     name: "Outlets",
     icon: HiOutlineShoppingBag,
     permission: "hotel.outlets.view",
-  },
-  {
-    path: "/hotel-admin/staff",
-    name: "Staff",
-    icon: HiOutlineIdentification,
-    permission: "security.users.view",
   },
   {
     path: "/hotel-admin/users",

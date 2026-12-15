@@ -1,709 +1,637 @@
-import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { guestService } from "../../services/reception/guestService";
+import { useReactToPrint } from "react-to-print";
 import { reservationService } from "../../services/reception/reservationService";
 import { roomTypeService } from "../../services/adminService";
-import { getApi, postApi } from "../../utils/api";
+import { errorMessage } from "../../services/reception/http";
+import { formatCurrency, parseKobo } from "../../utils/formatCurrency";
+import { useAuth } from "../../context/AuthContext";
+import GuestPicker from "./components/GuestPicker";
 import {
-  HiOutlineSearch,
-  HiOutlineCheck,
-  HiOutlineUserAdd,
-  HiOutlineX,
-} from "react-icons/hi";
+  PageHeader,
+  Panel,
+  Field,
+  Notice,
+  EmptyState,
+  inputClass,
+  buttonPrimary,
+  buttonSecondary,
+} from "./components/ReceptionWidgets";
+
+const STEPS = [
+  "Select guest",
+  "Select dates",
+  "Select room",
+  "Booking details",
+  "Review and confirm",
+];
+
+const nightsBetween = (arrival, departure) => {
+  if (!arrival || !departure) return 0;
+  const diff = new Date(departure) - new Date(arrival);
+  return diff > 0 ? Math.ceil(diff / 86400000) : 0;
+};
+
+const today = () => new Date().toISOString().slice(0, 10);
 
 export default function NewReservation() {
+  const { hasPermission } = useAuth();
   const navigate = useNavigate();
-  const [step, setStep] = useState(1);
-  const [mode, setMode] = useState("search");
 
+  const [step, setStep] = useState(0);
   const [guest, setGuest] = useState(null);
-  const [searchTerm, setSearchTerm] = useState("");
-
-  // Store all fetched guests locally
-  const [allGuests, setAllGuests] = useState([]);
-
-  const [newGuestForm, setNewGuestForm] = useState({
-    firstName: "",
-    lastName: "",
-    phone: "",
-    email: "",
-    gender: "",
-    nationality: "",
-    idType: "",
-    idNumber: "",
-    address: "",
-    state: "",
-    emergencyContactName: "",
-    emergencyContactPhone: "",
-  });
-
-  const [formData, setFormData] = useState({
-    checkInDate: "",
+  const [dates, setDates] = useState({
+    checkInDate: today(),
     checkOutDate: "",
-    roomTypeId: "",
-    room: "",
-    rate: 0,
     numberOfAdults: 1,
-    deposit: 0,
+    numberOfChildren: 0,
   });
-
-  const [availableRooms, setAvailableRooms] = useState([]);
   const [roomTypes, setRoomTypes] = useState([]);
+  const [roomType, setRoomType] = useState(null);
+  const [availableRooms, setAvailableRooms] = useState([]);
+  const [roomLoading, setRoomLoading] = useState(false);
+  const [selectedRoom, setSelectedRoom] = useState(null);
+  const [rate, setRate] = useState("");
+  const [discount, setDiscount] = useState("");
+  const [deposit, setDeposit] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [created, setCreated] = useState(null);
+  const printRef = useRef();
+
+  const canDiscount = hasPermission("reception.discount");
+  const canChangeRate = hasPermission("reception.rate.change");
+
+  const nights = nightsBetween(dates.checkInDate, dates.checkOutDate);
+  const rateKobo = Math.round(Number(rate) * 100) || 0;
+  const subtotal = nights * rateKobo;
+  const discountKobo = Math.round(Number(discount) * 100) || 0;
+  const total = Math.max(0, subtotal - discountKobo);
+  const depositKobo = Math.round(Number(deposit) * 100) || 0;
+  const balance = Math.max(0, total - depositKobo);
 
   useEffect(() => {
-    // Fetch Room Types
     roomTypeService
       .getRoomTypes()
-      .then((res) => {
-        console.log(res.data.data, "roomtype");
-        setRoomTypes(res.data.data || []);
-      })
-      .catch(() => toast.error("Failed to load room types"));
-
-    // Fetch ALL guests once on mount (kept in memory for instant filtering)
-    getApi(
-      "/reception/guests",
-      (res) => {
-        setAllGuests(res.data.data || []);
-      },
-      (err) => {
-        console.log(err, "error fetching guests");
-      },
-    );
+      .then((res) => setRoomTypes(res.data.data || []))
+      .catch(() => toast.error("Could not load room types"));
   }, []);
 
-  // Instantly filter the local guest data as the user types
-  const filteredGuests = useMemo(() => {
-    // 1. RETURN EMPTY ARRAY IF NOTHING IS TYPED
-    if (!searchTerm.trim()) return [];
-
-    const term = searchTerm.toLowerCase().trim();
-    return allGuests.filter((g) => {
-      const fullName = `${g.firstName || ""} ${g.lastName || ""}`.toLowerCase();
-      const phone = g.phone?.toLowerCase() || "";
-      const email = g.email?.toLowerCase() || "";
-      const state = g.state?.toLowerCase() || "";
-
-      return (
-        fullName.includes(term) ||
-        phone.includes(term) ||
-        email.includes(term) ||
-        state.includes(term)
-      );
-    });
-  }, [allGuests, searchTerm]);
-
-  const handleCreateGuest = async (e) => {
-    e.preventDefault();
-    if (
-      !newGuestForm.firstName ||
-      !newGuestForm.lastName ||
-      !newGuestForm.phone
-    ) {
-      return toast.error("First name, last name, and phone are required");
-    }
-
-    try {
-      const res = await guestService.createGuest(newGuestForm);
-      toast.success("Guest created successfully!");
-
-      // Add the new guest to our local list so it appears in search immediately
-      setAllGuests((prev) => [res.data.data, ...prev]);
-
-      setGuest(res.data.data);
-      setStep(2);
-    } catch (error) {
-      if (
-        error.response?.status === 409 &&
-        error.response?.data?.data?.existingGuest
-      ) {
-        toast.info("Guest already exists. Selecting existing guest.");
-        setGuest(error.response.data.data.existingGuest);
-        setStep(2);
-      } else {
-        toast.error(error.response?.data?.message || "Failed to create guest");
-      }
-    }
-  };
-
-  const selectGuest = (g) => {
-    setGuest(g);
-    setStep(2);
-  };
-
-  const handleDateChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-
-  const checkAvailability = async () => {
-    if (
-      !formData.roomTypeId ||
-      !formData.checkInDate ||
-      !formData.checkOutDate
-    ) {
-      return toast.error("Please fill all fields");
-    }
+  const chooseRoomType = async (type) => {
+    setRoomType(type);
+    setSelectedRoom(null);
+    setRate((type.baseRate / 100).toString());
+    setRoomLoading(true);
+    setError("");
     try {
       const res = await reservationService.getAvailableRooms({
-        roomTypeId: formData.roomTypeId,
-        checkIn: formData.checkInDate,
-        checkOut: formData.checkOutDate,
+        roomTypeId: type._id,
+        checkIn: dates.checkInDate,
+        checkOut: dates.checkOutDate,
       });
-      console.log(res.data.data, "availablilt", formData);
       setAvailableRooms(res.data.data || []);
-      if (res.data.data.length === 0)
-        toast.error("No rooms available for these dates");
-    } catch (error) {
-      toast.error(
-        error.response?.data?.message || "Error checking availability",
-      );
+    } catch (err) {
+      setAvailableRooms([]);
+      setError(errorMessage(err, "Could not check room availability"));
+    } finally {
+      setRoomLoading(false);
     }
   };
 
-  const selectRoom = (room) => {
-    const selectedRoom = roomTypes.find((t) => t._id === room.roomType);
-    console.log(
-      room,
-      "room inside select room",
-      roomTypes,
-      "selectr",
-      selectedRoom,
-    );
-    setFormData({
-      ...formData,
-      room: room._id,
-      rate: selectedRoom?.baseRate || 0,
-    });
-    setStep(3);
+  const canContinue = useMemo(() => {
+    if (step === 0) return Boolean(guest);
+    if (step === 1) return nights > 0;
+    if (step === 2) return Boolean(selectedRoom);
+    if (step === 3) return rateKobo > 0;
+    return true;
+  }, [step, guest, nights, selectedRoom, rateKobo]);
+
+  const goNext = async () => {
+    if (step === 2 && roomType && availableRooms.length === 0) {
+      await chooseRoomType(roomType);
+    }
+    if (canContinue) setStep((value) => Math.min(value + 1, STEPS.length - 1));
   };
 
-  const handleSubmit = () => {
-    const payload = { ...formData, guest: guest._id };
-    console.log(payload, "new reservation");
-    postApi(
-      "/reception/reservations",
-      payload,
-      (res) => {
-        console.log(res.data, "after new reservation");
-        toast.success("Reservation created successfully!");
-        navigate("/reception/reservations");
-      },
-      (err) => {
-        toast.error(
-          err.response?.data?.message || "Failed to create reservation",
-        );
-      },
-    );
+  const submit = async (asPending) => {
+    setBusy(true);
+    setError("");
+    try {
+      const payload = {
+        guest: guest._id,
+        roomTypeId: roomType._id,
+        checkInDate: dates.checkInDate,
+        checkOutDate: dates.checkOutDate,
+        numberOfAdults: Number(dates.numberOfAdults) || 1,
+        numberOfChildren: Number(dates.numberOfChildren) || 0,
+        rate: rateKobo,
+        discount: discountKobo,
+        deposit: depositKobo,
+      };
+      if (!asPending && selectedRoom) payload.room = selectedRoom._id;
+
+      const res = await reservationService.createReservation(payload);
+      toast.success(
+        asPending ? "Booking saved as pending" : "Reservation confirmed",
+      );
+      setCreated(res.data.data);
+    } catch (err) {
+      setError(errorMessage(err, "The reservation could not be saved"));
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const printConfirmation = useReactToPrint({
+    content: () => printRef.current,
+    documentTitle: `Reservation_${created?.reservationNumber || ""}`,
+  });
+
+  const startAnother = () => {
+    setCreated(null);
+    setStep(0);
+    setGuest(null);
+    setRoomType(null);
+    setSelectedRoom(null);
+    setAvailableRooms([]);
+    setDiscount("");
+    setDeposit("");
+    setRate("");
+    setDates({
+      checkInDate: today(),
+      checkOutDate: "",
+      numberOfAdults: 1,
+      numberOfChildren: 0,
+    });
+  };
+
+  if (created) {
+    return (
+      <div>
+        <PageHeader
+          title="Reservation created successfully"
+          description="Give this summary to the guest."
+        />
+        <Panel className="max-w-3xl">
+          <div className="p-5 space-y-4">
+            <Notice tone="success">
+              Booking {created.reservationNumber} is saved for{" "}
+              {guest?.firstName} {guest?.lastName}.
+            </Notice>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              {[
+                ["Reservation number", created.reservationNumber],
+                ["Guest", `${guest?.firstName || ""} ${guest?.lastName || ""}`],
+                [
+                  "Room",
+                  created.room?.roomNumber
+                    ? `Room ${created.room.roomNumber}`
+                    : "No room yet (pending)",
+                ],
+                [
+                  "Arrival",
+                  new Date(created.checkInDate).toLocaleDateString("en-NG"),
+                ],
+                [
+                  "Departure",
+                  new Date(created.checkOutDate).toLocaleDateString("en-NG"),
+                ],
+                ["Total amount", formatCurrency(total)],
+                ["Deposit paid", formatCurrency(depositKobo)],
+                ["Amount remaining", formatCurrency(balance)],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-lg bg-slate-50 p-3">
+                  <p className="text-slate-500">{label}</p>
+                  <p className="font-semibold text-slate-900">{value}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={buttonPrimary} onClick={printConfirmation}>
+                Print confirmation
+              </button>
+              <Link
+                className={buttonSecondary}
+                to={`/reception/reservations/${created._id}`}
+              >
+                View reservation
+              </Link>
+              <button type="button" className={buttonSecondary} onClick={startAnother}>
+                New reservation
+              </button>
+              <Link className={buttonSecondary} to="/reception/dashboard">
+                Back to dashboard
+              </Link>
+            </div>
+          </div>
+        </Panel>
+
+        <div className="hidden">
+          <div ref={printRef} className="p-8 text-slate-900">
+            <h1 className="text-2xl font-bold">Reservation confirmation</h1>
+            <p className="mt-1">Booking {created.reservationNumber}</p>
+            <table className="mt-6 text-sm">
+              <tbody>
+                <tr><td className="pr-6 py-1">Guest</td><td>{guest?.firstName} {guest?.lastName}</td></tr>
+                <tr><td className="pr-6 py-1">Phone</td><td>{guest?.phone || "—"}</td></tr>
+                <tr><td className="pr-6 py-1">Room</td><td>{created.room?.roomNumber ? `Room ${created.room.roomNumber}` : "Not assigned"}</td></tr>
+                <tr><td className="pr-6 py-1">Arrival</td><td>{new Date(created.checkInDate).toLocaleDateString("en-NG")}</td></tr>
+                <tr><td className="pr-6 py-1">Departure</td><td>{new Date(created.checkOutDate).toLocaleDateString("en-NG")}</td></tr>
+                <tr><td className="pr-6 py-1">Total</td><td>{formatCurrency(total)}</td></tr>
+                <tr><td className="pr-6 py-1">Deposit</td><td>{formatCurrency(depositKobo)}</td></tr>
+                <tr><td className="pr-6 py-1">Remaining</td><td>{formatCurrency(balance)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="max-w-4xl mx-auto p-4 sm:p-0">
-      <h1 className="text-2xl font-bold text-slate-800 mb-6">
-        New Reservation
-      </h1>
+    <div>
+      <PageHeader
+        title="New reservation"
+        description="Five short steps. You can go back at any time."
+        actions={
+          <Link to="/reception/reservations" className={buttonSecondary}>
+            All reservations
+          </Link>
+        }
+      />
 
-      {/* Progress Steps */}
-      <div className="flex flex-wrap items-center justify-center gap-y-4 gap-x-2 sm:gap-x-4 mb-8">
-        {["Select Guest", "Dates & Room", "Confirm"].map((label, i) => (
-          <div key={i} className="flex items-center shrink-0">
-            <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
-                step > i + 1
-                  ? "bg-emerald-500 text-white"
-                  : step === i + 1
-                    ? "bg-primary-600 text-white"
-                    : "bg-slate-200 text-slate-500"
-              }`}
-            >
-              {step > i + 1 ? <HiOutlineCheck className="w-4 h-4" /> : i + 1}
-            </div>
-            <span
-              className={`ml-2 text-sm font-medium whitespace-nowrap ${
-                step === i + 1 ? "text-slate-800" : "text-slate-500"
-              }`}
-            >
-              {label}
-            </span>
-            {i < 2 && (
-              <div className="w-8 sm:w-12 h-0.5 mx-2 sm:mx-4 bg-slate-200 hidden sm:block"></div>
-            )}
-          </div>
+      <ol className="flex flex-wrap gap-2 mb-5 text-xs font-semibold">
+        {STEPS.map((label, index) => (
+          <li
+            key={label}
+            className={`px-3 py-1.5 rounded-full ${
+              index === step
+                ? "bg-primary-600 text-white"
+                : index < step
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-slate-100 text-slate-500"
+            }`}
+          >
+            {index + 1}. {label}
+          </li>
         ))}
-      </div>
+      </ol>
 
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6">
-        {/* Step 1: Guest */}
-        {step === 1 && (
-          <div>
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-2">
-              <h2 className="text-lg font-semibold text-slate-800">
-                {mode === "search"
-                  ? "Search Existing Guest"
-                  : "Create New Guest"}
-              </h2>
-              <button
-                onClick={() => setMode(mode === "search" ? "create" : "search")}
-                className="text-sm text-primary-600 hover:text-primary-800 font-medium flex items-center gap-1"
-              >
-                {mode === "search" ? (
-                  <>
-                    <HiOutlineUserAdd className="w-4 h-4" /> Create New Guest
-                  </>
-                ) : (
-                  <>
-                    <HiOutlineSearch className="w-4 h-4" /> Search Existing
-                    Guest
-                  </>
-                )}
-              </button>
+      {error && (
+        <div className="mb-4">
+          <Notice tone="danger">{error}</Notice>
+        </div>
+      )}
+
+      <Panel>
+        <div className="p-5">
+          {step === 0 && (
+            <GuestPicker
+              guest={guest}
+              onSelect={setGuest}
+              canRegister={hasPermission("reception.guest.update")}
+            />
+          )}
+
+          {step === 1 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
+              <Field label="Arrival date" required>
+                <input
+                  type="date"
+                  className={inputClass}
+                  min={today()}
+                  value={dates.checkInDate}
+                  onChange={(event) =>
+                    setDates({ ...dates, checkInDate: event.target.value })
+                  }
+                />
+              </Field>
+              <Field label="Departure date" required>
+                <input
+                  type="date"
+                  className={inputClass}
+                  min={dates.checkInDate || today()}
+                  value={dates.checkOutDate}
+                  onChange={(event) =>
+                    setDates({ ...dates, checkOutDate: event.target.value })
+                  }
+                />
+              </Field>
+              <Field label="Adults" required>
+                <input
+                  type="number"
+                  min="1"
+                  className={inputClass}
+                  value={dates.numberOfAdults}
+                  onChange={(event) =>
+                    setDates({ ...dates, numberOfAdults: event.target.value })
+                  }
+                />
+              </Field>
+              <Field label="Children">
+                <input
+                  type="number"
+                  min="0"
+                  className={inputClass}
+                  value={dates.numberOfChildren}
+                  onChange={(event) =>
+                    setDates({ ...dates, numberOfChildren: event.target.value })
+                  }
+                />
+              </Field>
+              <div className="sm:col-span-2">
+                <Notice tone={nights > 0 ? "info" : "warning"}>
+                  {nights > 0
+                    ? `The guest will stay ${nights} night${nights === 1 ? "" : "s"}.`
+                    : "Choose a departure date after the arrival date."}
+                </Notice>
+              </div>
             </div>
+          )}
 
-            {mode === "search" ? (
-              <>
-                <div className="flex flex-col sm:flex-row gap-2 mb-4">
-                  <input
-                    type="text"
-                    placeholder="Type to search by name, phone, email, or state..."
-                    className="flex-1 px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                  />
-                  {/* Clear Button */}
-                  {searchTerm && (
+          {step === 2 && (
+            <div className="space-y-5">
+              <div>
+                <p className="font-semibold text-slate-900 mb-2">
+                  Choose a room type
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {roomTypes.map((type) => (
                     <button
                       type="button"
-                      onClick={() => setSearchTerm("")}
-                      className="px-3 py-2.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-                      title="Clear search"
+                      key={type._id}
+                      onClick={() => chooseRoomType(type)}
+                      className={`text-left rounded-lg border-2 p-4 transition ${
+                        roomType?._id === type._id
+                          ? "border-primary-500 bg-primary-50"
+                          : "border-slate-200 hover:border-slate-300"
+                      }`}
                     >
-                      <HiOutlineX className="w-5 h-5" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-2 max-h-64 overflow-y-auto">
-                  {/* 2. UPDATED EMPTY STATE MESSAGES */}
-                  {!searchTerm.trim() ? (
-                    <p className="text-sm text-slate-400 text-center py-8 italic">
-                      Start typing a name, phone, email, or state to search...
-                    </p>
-                  ) : filteredGuests.length === 0 ? (
-                    <p className="text-sm text-slate-500 text-center py-4">
-                      No guests found. Try creating a new one.
-                    </p>
-                  ) : (
-                    filteredGuests.map((g) => (
-                      <div
-                        key={g._id}
-                        onClick={() => selectGuest(g)}
-                        className="p-3 border border-slate-200 rounded-lg hover:bg-primary-50 hover:border-primary-200 cursor-pointer transition-colors"
-                      >
-                        <p className="font-medium text-slate-800">
-                          {g.firstName} {g.lastName}
-                        </p>
-                        <p className="text-sm text-slate-500">
-                          {g.phone} • {g.email || "No email"} •{" "}
-                          {g.state || "No state"}
-                        </p>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </>
-            ) : (
-              <form
-                onSubmit={handleCreateGuest}
-                className="space-y-5 max-w-2xl mx-auto"
-              >
-                {/* Section 1: Personal Details */}
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3 border-b border-slate-200 pb-1">
-                    Personal Details
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        First Name *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={newGuestForm.firstName}
-                        onChange={(e) =>
-                          setNewGuestForm({
-                            ...newGuestForm,
-                            firstName: e.target.value,
-                          })
-                        }
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                        placeholder="John"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Last Name *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={newGuestForm.lastName}
-                        onChange={(e) =>
-                          setNewGuestForm({
-                            ...newGuestForm,
-                            lastName: e.target.value,
-                          })
-                        }
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                        placeholder="Doe"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Phone Number *
-                      </label>
-                      <input
-                        type="tel"
-                        required
-                        value={newGuestForm.phone}
-                        onChange={(e) =>
-                          setNewGuestForm({
-                            ...newGuestForm,
-                            phone: e.target.value,
-                          })
-                        }
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                        placeholder="+234 800 000 0000"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Email (Optional)
-                      </label>
-                      <input
-                        type="email"
-                        value={newGuestForm.email}
-                        onChange={(e) =>
-                          setNewGuestForm({
-                            ...newGuestForm,
-                            email: e.target.value,
-                          })
-                        }
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                        placeholder="john@example.com"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 2: Identification & Demographics */}
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3 border-b border-slate-200 pb-1">
-                    Identification
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Gender
-                      </label>
-                      <select
-                        value={newGuestForm.gender}
-                        onChange={(e) =>
-                          setNewGuestForm({
-                            ...newGuestForm,
-                            gender: e.target.value,
-                          })
-                        }
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none bg-white"
-                      >
-                        <option value="">Select Gender</option>
-                        <option value="MALE">Male</option>
-                        <option value="FEMALE">Female</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Nationality
-                      </label>
-                      <input
-                        type="text"
-                        value={newGuestForm.nationality}
-                        onChange={(e) =>
-                          setNewGuestForm({
-                            ...newGuestForm,
-                            nationality: e.target.value,
-                          })
-                        }
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                        placeholder="e.g., Nigerian"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        ID Type
-                      </label>
-                      <select
-                        value={newGuestForm.idType}
-                        onChange={(e) =>
-                          setNewGuestForm({
-                            ...newGuestForm,
-                            idType: e.target.value,
-                          })
-                        }
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none bg-white"
-                      >
-                        <option value="">Select ID Type</option>
-                        <option value="PASSPORT">Passport</option>
-                        <option value="DRIVERS_LICENSE">
-                          Driver's License
-                        </option>
-                        <option value="NATIONAL_ID">National ID (NIN)</option>
-                        <option value="VOTERS_CARD">Voter's Card</option>
-                        <option value="OTHER">Other</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="mt-4">
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      ID Number (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={newGuestForm.idNumber}
-                      onChange={(e) =>
-                        setNewGuestForm({
-                          ...newGuestForm,
-                          idNumber: e.target.value,
-                        })
-                      }
-                      className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                      placeholder="Enter ID number matching the type above"
-                    />
-                  </div>
-                </div>
-
-                {/* Section 3: Address */}
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3 border-b border-slate-200 pb-1">
-                    Address
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="sm:col-span-2">
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Address
-                      </label>
-                      <input
-                        type="text"
-                        value={newGuestForm.address}
-                        onChange={(e) =>
-                          setNewGuestForm({
-                            ...newGuestForm,
-                            address: e.target.value,
-                          })
-                        }
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                        placeholder="Street name, house number, etc."
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        State
-                      </label>
-                      <input
-                        type="text"
-                        value={newGuestForm.state}
-                        onChange={(e) =>
-                          setNewGuestForm({
-                            ...newGuestForm,
-                            state: e.target.value,
-                          })
-                        }
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                        placeholder="e.g., Lagos"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 4: Emergency Contact */}
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3 border-b border-slate-200 pb-1">
-                    Emergency Contact
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Contact Name
-                      </label>
-                      <input
-                        type="text"
-                        value={newGuestForm.emergencyContactName}
-                        onChange={(e) =>
-                          setNewGuestForm({
-                            ...newGuestForm,
-                            emergencyContactName: e.target.value,
-                          })
-                        }
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                        placeholder="Full name of contact person"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Contact Phone
-                      </label>
-                      <input
-                        type="tel"
-                        value={newGuestForm.emergencyContactPhone}
-                        onChange={(e) =>
-                          setNewGuestForm({
-                            ...newGuestForm,
-                            emergencyContactPhone: e.target.value,
-                          })
-                        }
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                        placeholder="+234 800 000 0000"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Submit Button */}
-                <button
-                  type="submit"
-                  className="w-full bg-emerald-600 text-white py-3 rounded-lg font-medium hover:bg-emerald-700 flex items-center justify-center gap-2 transition-colors mt-6 shadow-sm"
-                >
-                  <HiOutlineUserAdd className="w-5 h-5" /> Create Guest &
-                  Continue
-                </button>
-              </form>
-            )}
-          </div>
-        )}
-
-        {/* Step 2: Dates & Room */}
-        {step === 2 && (
-          <div>
-            <h2 className="text-lg font-semibold text-slate-800 mb-4">
-              Select Dates & Room Type
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Check-in
-                </label>
-                <input
-                  type="date"
-                  name="checkInDate"
-                  value={formData.checkInDate}
-                  onChange={handleDateChange}
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Check-out
-                </label>
-                <input
-                  type="date"
-                  name="checkOutDate"
-                  value={formData.checkOutDate}
-                  onChange={handleDateChange}
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                />
-              </div>
-            </div>
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Room Type
-              </label>
-              <select
-                value={formData.roomTypeId}
-                onChange={(e) =>
-                  setFormData({ ...formData, roomTypeId: e.target.value })
-                }
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:outline-none bg-white"
-              >
-                <option value="">Select Room Type</option>
-                {roomTypes.map((rt) => (
-                  <option key={rt._id} value={rt._id}>
-                    {rt.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              onClick={checkAvailability}
-              className="w-full bg-primary-600 text-white py-2.5 rounded-lg font-medium hover:bg-primary-700 transition-colors"
-            >
-              Check Availability
-            </button>
-
-            {availableRooms.length > 0 && (
-              <div className="mt-6">
-                <h3 className="text-md font-semibold text-slate-800 mb-3">
-                  Available Rooms
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {availableRooms.map((room) => (
-                    <button
-                      key={room._id}
-                      onClick={() => selectRoom(room)}
-                      className="p-4 border-2 border-slate-200 rounded-lg hover:border-primary-500 hover:bg-primary-50 transition-all text-center"
-                    >
-                      {console.log(room, "inside available room")}
-                      <p className="text-xl font-bold text-slate-800">
-                        {room.roomNumber}
-                      </p>
-                      <p className="text-xs text-slate-500 mt-1">
-                        {room.roomType?.name}
+                      <p className="font-semibold text-slate-900">{type.name}</p>
+                      <p className="text-sm text-slate-600">
+                        {formatCurrency(type.baseRate)} per night
                       </p>
                     </button>
                   ))}
+                  {roomTypes.length === 0 && (
+                    <p className="text-sm text-slate-500">
+                      No room types are set up yet. Ask an administrator.
+                    </p>
+                  )}
                 </div>
               </div>
+
+              {roomType && (
+                <div>
+                  <p className="font-semibold text-slate-900 mb-2">
+                    Free {roomType.name} rooms for these dates
+                  </p>
+                  {roomLoading ? (
+                    <p className="text-sm text-slate-500">Checking rooms…</p>
+                  ) : availableRooms.length === 0 ? (
+                    <Notice tone="warning">
+                      No {roomType.name} room is free for these dates. Choose
+                      another room type or change the dates.
+                    </Notice>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                      {availableRooms.map((room) => (
+                        <button
+                          type="button"
+                          key={room._id}
+                          onClick={() => {
+                            setSelectedRoom(room);
+                            setRate(
+                              (
+                                (room.roomType?.baseRate || roomType.baseRate) / 100
+                              ).toString(),
+                            );
+                          }}
+                          className={`text-left rounded-lg border-2 p-3 ${
+                            selectedRoom?._id === room._id
+                              ? "border-primary-500 bg-primary-50"
+                              : "border-slate-200 hover:border-slate-300"
+                          }`}
+                        >
+                          <p className="font-bold text-slate-900">
+                            Room {room.roomNumber}
+                          </p>
+                          <p className="text-xs text-slate-600">
+                            Floor {room.floor} · {roomType.name}
+                          </p>
+                          <p className="text-xs font-semibold text-emerald-700">
+                            Available
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="space-y-4">
+                <Field
+                  label="Rate per night (₦)"
+                  required
+                  hint={
+                    canChangeRate
+                      ? "You may change the rate."
+                      : "Only a manager can lower the rate below the room type price."
+                  }
+                >
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className={inputClass}
+                    value={rate}
+                    onChange={(event) => setRate(event.target.value)}
+                  />
+                </Field>
+
+                {canDiscount && (
+                  <Field
+                    label="Discount (₦)"
+                    hint="The hotel sets a maximum discount. An error will show if it is too high."
+                  >
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      className={inputClass}
+                      value={discount}
+                      onChange={(event) => setDiscount(event.target.value)}
+                    />
+                  </Field>
+                )}
+
+                <Field label="Deposit received (₦)" hint="Optional.">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className={inputClass}
+                    value={deposit}
+                    onChange={(event) => setDeposit(event.target.value)}
+                  />
+                </Field>
+              </div>
+
+              <div className="rounded-lg bg-slate-50 border border-slate-200 p-4 text-sm space-y-2 h-fit">
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Nights</span>
+                  <span className="font-medium">{nights}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Rate per night</span>
+                  <span className="font-medium">{formatCurrency(rateKobo)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Subtotal</span>
+                  <span className="font-medium">{formatCurrency(subtotal)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Discount</span>
+                  <span className="font-medium">−{formatCurrency(discountKobo)}</span>
+                </div>
+                <div className="flex justify-between border-t border-slate-200 pt-2">
+                  <span className="font-semibold text-slate-800">Total amount</span>
+                  <span className="font-bold text-slate-900">
+                    {formatCurrency(total)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Deposit</span>
+                  <span className="font-medium">{formatCurrency(depositKobo)}</span>
+                </div>
+                <div className="flex justify-between border-t border-slate-200 pt-2">
+                  <span className="font-semibold text-slate-800">
+                    Amount remaining
+                  </span>
+                  <span className="font-bold text-rose-700">
+                    {formatCurrency(balance)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 4 && (
+            <div className="space-y-4 max-w-2xl">
+              <p className="text-sm text-slate-600">
+                Check the details below, then confirm the booking.
+              </p>
+              <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 text-sm">
+                {[
+                  [
+                    "Guest",
+                    `${guest?.firstName || ""} ${guest?.lastName || ""}${
+                      guest?.phone ? ` · ${guest.phone}` : ""
+                    }`,
+                  ],
+                  ["Room type", roomType?.name || "—"],
+                  [
+                    "Room",
+                    selectedRoom
+                      ? `Room ${selectedRoom.roomNumber} (floor ${selectedRoom.floor})`
+                      : "No room chosen",
+                  ],
+                  [
+                    "Arrival",
+                    dates.checkInDate
+                      ? new Date(dates.checkInDate).toLocaleDateString("en-NG")
+                      : "—",
+                  ],
+                  [
+                    "Departure",
+                    dates.checkOutDate
+                      ? new Date(dates.checkOutDate).toLocaleDateString("en-NG")
+                      : "—",
+                  ],
+                  ["Nights", nights],
+                  ["Guests", `${dates.numberOfAdults} adult(s), ${dates.numberOfChildren} child(ren)`],
+                  ["Total amount", formatCurrency(total)],
+                  ["Deposit paid", formatCurrency(depositKobo)],
+                  ["Amount remaining", formatCurrency(balance)],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex justify-between gap-4 px-3 py-2">
+                    <span className="text-slate-600">{label}</span>
+                    <span className="font-medium text-slate-900 text-right">
+                      {value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-4 border-t border-slate-100 flex flex-wrap justify-between gap-2">
+          <div className="flex gap-2">
+            {step > 0 && (
+              <button
+                type="button"
+                className={buttonSecondary}
+                onClick={() => setStep((value) => value - 1)}
+                disabled={busy}
+              >
+                Back
+              </button>
+            )}
+            <Link to="/reception/reservations" className={buttonSecondary}>
+              Cancel
+            </Link>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {step === STEPS.length - 1 ? (
+              <>
+                <button
+                  type="button"
+                  className={buttonSecondary}
+                  onClick={() => submit(true)}
+                  disabled={busy}
+                >
+                  Save as pending
+                </button>
+                <button
+                  type="button"
+                  className={buttonPrimary}
+                  onClick={() => submit(false)}
+                  disabled={busy || !selectedRoom}
+                >
+                  {busy ? "Saving…" : "Confirm Reservation"}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className={buttonPrimary}
+                onClick={goNext}
+                disabled={!canContinue}
+              >
+                Continue
+              </button>
             )}
           </div>
-        )}
+        </div>
+      </Panel>
 
-        {/* Step 3: Confirm */}
-        {step === 3 && (
-          <div>
-            <h2 className="text-lg font-semibold text-slate-800 mb-4">
-              Confirm Reservation
-            </h2>
-            <div className="bg-slate-50 p-4 rounded-lg space-y-3 text-sm border border-slate-200">
-              <p>
-                <span className="font-medium text-slate-700">Guest:</span>{" "}
-                {guest.firstName} {guest.lastName}
-              </p>
-              <p>
-                <span className="font-medium text-slate-700">Dates:</span>{" "}
-                {formData.checkInDate} to {formData.checkOutDate}
-              </p>
-              <p>
-                <span className="font-medium text-slate-700">Room:</span>{" "}
-                {availableRooms.find((r) => r._id === formData.room)
-                  ?.roomNumber || "N/A"}
-              </p>
-              <p>
-                <span className="font-medium text-slate-700">Rate:</span>{" "}
-                {console.log(formData, "formdata inside")}
-                {formData.rate ? `₦${formData.rate.toLocaleString()}` : "N/A"}
-              </p>
-            </div>
-            <button
-              onClick={handleSubmit}
-              className="w-full mt-6 bg-emerald-600 text-white py-3 rounded-lg font-medium hover:bg-emerald-700 transition-colors text-base"
-            >
-              Confirm Reservation
-            </button>
-          </div>
-        )}
-      </div>
+      {step === 2 && roomType && availableRooms.length === 0 && !roomLoading && (
+        <div className="mt-4">
+          <EmptyState
+            title="No free rooms for this choice"
+            message="Change the room type or the dates to see rooms."
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -236,9 +236,9 @@ export default function FinanceLayout() {
   const current = groups
     .flatMap((group) => group.items)
     .find((item) => location.pathname.startsWith(item.path));
-
+  //#f5e6d3 #c08552 #a47e6a #6baf4f
   const sidebar = (
-    <div className="flex h-full flex-col bg-[#0b1220] text-slate-200">
+    <div className="flex h-full flex-col bg-[#a47e6a] text-[#6baf4f]">
       <div className="flex items-center gap-3 px-4 h-16 border-b border-white/10 shrink-0">
         <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center text-lg font-black text-slate-900 shadow-lg shadow-emerald-900/30">
           ₦
@@ -275,8 +275,8 @@ export default function FinanceLayout() {
                     onClick={() => setMobileOpen(false)}
                     className={`relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
                       active
-                        ? "text-white"
-                        : "text-slate-400 hover:text-white hover:bg-white/5"
+                        ? "text-[#6baf4f]"
+                        : "text-[#fff8f0] hover:text-white hover:bg-white/5"
                     }`}
                   >
                     {active && (

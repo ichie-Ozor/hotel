@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { dashboardService } from "../../services/restaurantService";
+import { useAuth } from "../../context/AuthContext";
 import {
   DollarSign,
   ShoppingBag,
@@ -14,6 +15,8 @@ import KitchenStatusPanel from "./utilities/KitchenStatusPanel";
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const canUsePOS = hasPermission("restaurant.pos.view");
   const [data, setData] = useState(null);
   const [filter, setFilter] = useState("today");
   const [loading, setLoading] = useState(true);
@@ -23,7 +26,6 @@ export default function Dashboard() {
       setLoading(true);
       try {
         const result = await dashboardService.getDashboard(filter);
-        console.log(result, "restaurant dashboard data");
         setData(result);
       } catch (err) {
         console.error("Dashboard fetch failed:", err);
@@ -64,7 +66,11 @@ export default function Dashboard() {
           </select>
           <button
             onClick={() => navigate("/restaurant/pos")}
-            className="flex items-center gap-2 bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-lg font-semibold"
+            disabled={!canUsePOS}
+            title={
+              canUsePOS ? undefined : "Your role cannot open the point of sale"
+            }
+            className="flex items-center gap-2 bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg font-semibold"
           >
             <PlusCircle size={18} /> New Order
           </button>

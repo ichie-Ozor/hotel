@@ -52,6 +52,8 @@ export default function ReceptionSettings() {
         taxRatePercent: Number(settings.taxRatePercent),
         serviceChargePercent: Number(settings.serviceChargePercent),
         allowCheckoutWithBalance: settings.allowCheckoutWithBalance,
+        allowOverpayment: settings.allowOverpayment,
+        maxDiscountPercent: Number(settings.maxDiscountPercent),
         defaultPaymentMethod: settings.defaultPaymentMethod,
       });
       setSettings(res.data.data);
@@ -167,6 +169,32 @@ export default function ReceptionSettings() {
               />
               Allow checkout with an outstanding balance by default
             </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={Boolean(settings.allowOverpayment)}
+                onChange={(event) =>
+                  set("allowOverpayment", event.target.checked)
+                }
+              />
+              Allow a payment larger than the folio balance
+            </label>
+            <Field
+              label="Maximum discount (%)"
+              hint="The largest discount a permitted user may give, as a percent of the room total."
+            >
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                className={inputClass}
+                value={settings.maxDiscountPercent}
+                onChange={(event) =>
+                  set("maxDiscountPercent", event.target.value)
+                }
+              />
+            </Field>
           </div>
         </Panel>
 

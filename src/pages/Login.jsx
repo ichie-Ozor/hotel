@@ -16,7 +16,6 @@ export default function Login() {
     setLoading(true);
     try {
       const userData = await login(form.email, form.password);
-      console.log(userData, "after login");
       toast.success("Welcome back!");
 
       // The backend resolves the workspace from the account's role and

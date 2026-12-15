@@ -64,6 +64,18 @@ export const reservationService = {
   cancelReservation: (id, reason) =>
     promisePost(`/reception/reservations/${id}/cancel`, { reason }),
 
+  confirmReservation: (id) =>
+    promisePost(`/reception/reservations/${id}/confirm`, {}),
+
+  checkInReservation: (id, data = {}) =>
+    promisePost(`/reception/reservations/${id}/check-in`, data),
+
+  checkOutReservation: (id, data = {}) =>
+    promisePost(`/reception/reservations/${id}/check-out`, data),
+
+  markNoShow: (id, reason) =>
+    promisePost(`/reception/reservations/${id}/no-show`, { reason }),
+
   // Build query string manually instead of using { params }
   getAvailableRooms: (params) => {
     const queryString = new URLSearchParams(params).toString();

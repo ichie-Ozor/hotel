@@ -54,13 +54,24 @@ const NAV_GROUPS = [
       { name: "Stock", path: "/bar/stock", icon: Boxes },
       { name: "Stock Requests", path: "/bar/stock-requests", icon: Truck },
       { name: "Wastage", path: "/bar/wastage", icon: Trash2 },
+      {
+        name: "Department Inventory",
+        path: "/inventory/departments",
+        icon: Boxes,
+        permission: "inventory.departments.view",
+      },
     ],
   },
   {
     label: "Insights",
     links: [
       { name: "Reports", path: "/bar/reports", icon: BarChart3 },
-      { name: "Settings", path: "/bar/settings", icon: Settings },
+      {
+        name: "Settings",
+        path: "/bar/settings",
+        icon: Settings,
+        permission: "bar.settings.manage",
+      },
     ],
   },
 ];
@@ -70,7 +81,7 @@ export default function BarLayout() {
   const [liveEvent, setLiveEvent] = useState(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, logout } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
   const { connected } = useBarSocket((event) => {
     if (event.startsWith("bar:order")) {
       setLiveEvent(event.replace("bar:", "").replaceAll("-", " "));
@@ -132,7 +143,12 @@ export default function BarLayout() {
                 </p>
               )}
               <div className="space-y-0.5">
-                {group.links.map((link) => {
+                {group.links
+                  .filter(
+                    (link) =>
+                      !link.permission || hasPermission(link.permission),
+                  )
+                  .map((link) => {
                   const Icon = link.icon;
                   const active = isActive(link.path);
                   return (
@@ -158,7 +174,7 @@ export default function BarLayout() {
                       )}
                     </NavLink>
                   );
-                })}
+                  })}
               </div>
             </div>
           ))}

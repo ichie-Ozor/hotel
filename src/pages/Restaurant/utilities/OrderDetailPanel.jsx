@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { orderService, tableService } from "../../../services/restaurantService";
+import { useAuth } from "../../../context/AuthContext";
 import StatusBadge from "./statusBadge";
 import { X } from "lucide-react";
 import toast from "react-hot-toast";
@@ -14,6 +15,8 @@ export default function OrderDetailPanel({ orderId, onClose, onChanged }) {
   const [tables, setTables] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const { hasPermission } = useAuth();
+  const can = (permission) => hasPermission(permission);
 
   const [paymentForm, setPaymentForm] = useState({
     paymentMethod: "CASH",
@@ -32,8 +35,13 @@ export default function OrderDetailPanel({ orderId, onClose, onChanged }) {
     try {
       const [detail, paymentData, tableData] = await Promise.all([
         orderService.getOrder(orderId),
-        orderService.getPayments(orderId),
-        tableService.getTables(),
+        // Payments and tables are hidden from roles that cannot read them.
+        can("restaurant.payments.view")
+          ? orderService.getPayments(orderId)
+          : Promise.resolve(null),
+        can("restaurant.tables.view")
+          ? tableService.getTables()
+          : Promise.resolve([]),
       ]);
       setOrder(detail);
       setPayments(paymentData?.payments || []);
@@ -205,7 +213,12 @@ export default function OrderDetailPanel({ orderId, onClose, onChanged }) {
                     </span>
                     {!isFinal && ["SENT", "READY"].includes(item.itemStatus) && (
                       <button
-                        disabled={busy}
+                        disabled={busy || !can("restaurant.orders.update")}
+                        title={
+                          can("restaurant.orders.update")
+                            ? undefined
+                            : "Your role cannot change order items"
+                        }
                         onClick={() =>
                           run(
                             () =>
@@ -217,7 +230,7 @@ export default function OrderDetailPanel({ orderId, onClose, onChanged }) {
                             "Item marked served",
                           )
                         }
-                        className="text-xs px-2 py-1 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                        className="text-xs px-2 py-1 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                       >
                         Serve
                       </button>
@@ -265,32 +278,47 @@ export default function OrderDetailPanel({ orderId, onClose, onChanged }) {
             <div className="flex flex-wrap gap-2">
               {hasDraftItems && (
                 <button
-                  disabled={busy}
+                  disabled={busy || !can("restaurant.orders.sendToKitchen")}
+                  title={
+                    can("restaurant.orders.sendToKitchen")
+                      ? undefined
+                      : "Your role cannot send orders to the kitchen"
+                  }
                   onClick={() =>
                     run(
                       () => orderService.sendToKitchen(order._id),
                       "Order sent to kitchen",
                     )
                   }
-                  className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium"
+                  className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-medium"
                 >
                   Send to kitchen
                 </button>
               )}
               <button
-                disabled={busy}
+                disabled={busy || !can("restaurant.orders.update")}
+                title={
+                  can("restaurant.orders.update")
+                    ? undefined
+                    : "Your role cannot request the bill"
+                }
                 onClick={() =>
                   run(
                     () => orderService.requestBill(order._id),
                     "Bill requested",
                   )
                 }
-                className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium"
+                className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed text-slate-700 text-sm font-medium"
               >
                 Request bill
               </button>
               <button
-                disabled={busy}
+                disabled={busy || !can("restaurant.orders.cancel")}
+                title={
+                  can("restaurant.orders.cancel")
+                    ? undefined
+                    : "Your role cannot cancel orders"
+                }
                 onClick={() => {
                   const reason = window.prompt(
                     "Reason for cancelling this order?",
@@ -302,17 +330,22 @@ export default function OrderDetailPanel({ orderId, onClose, onChanged }) {
                     "Order cancelled",
                   );
                 }}
-                className="px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-sm font-medium"
+                className="px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed text-rose-700 text-sm font-medium"
               >
                 Cancel order
               </button>
               {order.balanceAmount <= 0 && (
                 <button
-                  disabled={busy}
+                  disabled={busy || !can("restaurant.orders.close")}
+                  title={
+                    can("restaurant.orders.close")
+                      ? undefined
+                      : "Your role cannot close orders"
+                  }
                   onClick={() =>
                     run(() => orderService.closeOrder(order._id), "Order closed")
                   }
-                  className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium"
+                  className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-medium"
                 >
                   Close order
                 </button>
@@ -337,7 +370,12 @@ export default function OrderDetailPanel({ orderId, onClose, onChanged }) {
                   ))}
                 </select>
                 <button
-                  disabled={busy || !targetTableId}
+                  disabled={busy || !targetTableId || !can("restaurant.orders.transfer")}
+                  title={
+                    can("restaurant.orders.transfer")
+                      ? undefined
+                      : "Your role cannot move an order to another table"
+                  }
                   onClick={() =>
                     run(
                       () =>
@@ -394,8 +432,13 @@ export default function OrderDetailPanel({ orderId, onClose, onChanged }) {
               </div>
               <button
                 type="submit"
-                disabled={busy}
-                className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-sm font-medium"
+                disabled={busy || !can("restaurant.orders.discount")}
+                title={
+                  can("restaurant.orders.discount")
+                    ? undefined
+                    : "Your role cannot give discounts"
+                }
+                className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-medium"
               >
                 Apply discount
               </button>
@@ -463,8 +506,13 @@ export default function OrderDetailPanel({ orderId, onClose, onChanged }) {
               </div>
               <button
                 type="submit"
-                disabled={busy}
-                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
+                disabled={busy || !can("restaurant.payments.create")}
+                title={
+                  can("restaurant.payments.create")
+                    ? undefined
+                    : "Your role cannot take payments"
+                }
+                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold"
               >
                 Record payment
               </button>
@@ -493,7 +541,12 @@ export default function OrderDetailPanel({ orderId, onClose, onChanged }) {
                     </div>
                     {payment.status === "SUCCESS" && (
                       <button
-                        disabled={busy}
+                        disabled={busy || !can("restaurant.payments.reverse")}
+                        title={
+                          can("restaurant.payments.reverse")
+                            ? undefined
+                            : "Your role cannot reverse payments"
+                        }
                         onClick={() => {
                           const reason = window.prompt(
                             "Reason for reversing this payment?",
@@ -508,7 +561,7 @@ export default function OrderDetailPanel({ orderId, onClose, onChanged }) {
                             "Payment reversed",
                           );
                         }}
-                        className="text-xs px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100"
+                        className="text-xs px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed"
                       >
                         Reverse
                       </button>

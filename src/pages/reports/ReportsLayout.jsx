@@ -78,7 +78,7 @@ export default function ReportsLayout() {
       ? hasAnyPermission(item.anyPermission)
       : hasPermission(item.permission),
   );
-
+  //#d6e5e5 #a3c1c1 #5d737e #3a506b
   return (
     <div className="flex h-screen bg-slate-50 overflow-hidden">
       {open && (
@@ -89,11 +89,11 @@ export default function ReportsLayout() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-30 w-64 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-30 w-64 bg-[#3a506b] border-r border-slate-200 flex flex-col transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="p-6 border-b border-slate-100 flex justify-between items-center">
+        <div className="p-6 flex justify-between items-center">
           <div>
             <h1 className="text-xl font-bold text-primary-700 tracking-tight">
               HMS Reporting
@@ -119,8 +119,8 @@ export default function ReportsLayout() {
               className={({ isActive }) =>
                 `flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                   isActive
-                    ? "bg-primary-50 text-primary-700"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                    ? "bg-[#a3c1c1] text-primary-700"
+                    : "text-[#d6e5e5] hover:bg-slate-50 hover:text-slate-900"
                 }`
               }
             >

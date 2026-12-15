@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { settingsService } from "../../services/restaurantService";
 import toast from "react-hot-toast";
+import { useAuth } from "../../context/AuthContext";
 
 export default function Settings() {
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission("restaurant.settings.manage");
   const [form, setForm] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -57,6 +60,7 @@ export default function Settings() {
         onSubmit={handleSubmit}
         className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4"
       >
+        <fieldset disabled={!canManage} className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <label className="text-sm text-slate-600">
             Currency
@@ -140,11 +144,21 @@ export default function Settings() {
 
         <button
           type="submit"
-          disabled={saving}
-          className="bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white font-semibold px-5 py-2.5 rounded-lg"
+          disabled={saving || !canManage}
+          title={
+            canManage ? undefined : "Your role cannot change restaurant settings"
+          }
+          className="bg-sky-600 hover:bg-sky-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold px-5 py-2.5 rounded-lg"
         >
           {saving ? "Saving..." : "Save settings"}
         </button>
+        </fieldset>
+        {!canManage && (
+          <p className="text-sm text-slate-500">
+            You can read these settings, but only a manager or an admin can
+            change them.
+          </p>
+        )}
       </form>
     </div>
   );

@@ -9,6 +9,7 @@ export default function OrderCart({
   onUpdateInstruction,
   onSendToKitchen,
   loading,
+  canSend = true,
 }) {
   const [expandedItem, setExpandedItem] = useState(null);
 
@@ -139,11 +140,19 @@ export default function OrderCart({
         </div>
         <button
           onClick={onSendToKitchen}
-          disabled={loading || cart.length === 0}
+          disabled={loading || cart.length === 0 || !canSend}
+          title={
+            canSend ? undefined : "Your role cannot create orders"
+          }
           className="w-full flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white py-3 rounded-lg font-semibold transition-colors mt-4"
         >
           <Send size={18} /> {loading ? "Sending..." : "Send to Kitchen"}
         </button>
+        {!canSend && (
+          <p className="text-xs text-slate-500 text-center">
+            Your role cannot create orders.
+          </p>
+        )}
       </div>
     </div>
   );

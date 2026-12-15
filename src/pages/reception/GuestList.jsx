@@ -1,165 +1,186 @@
-import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
-import { getApi } from "../../utils/api";
-import { HiOutlineSearch, HiOutlinePlus, HiOutlineX } from "react-icons/hi";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
+import { guestService } from "../../services/reception/guestService";
+import { errorMessage } from "../../services/reception/http";
+import { useAuth } from "../../context/AuthContext";
+import GuestFormModal from "./components/GuestFormModal";
+import {
+  PageHeader,
+  Panel,
+  SearchInput,
+  StatusBadge,
+  EmptyRow,
+  EmptyState,
+  thClass,
+  tdClass,
+  buttonPrimary,
+  buttonSecondary,
+} from "./components/ReceptionWidgets";
+import { HiOutlinePlus, HiOutlineUserAdd } from "react-icons/hi";
+
+const shortDate = (value) =>
+  value ? new Date(value).toLocaleDateString("en-NG") : "Never";
 
 export default function GuestList() {
-  const [allGuests, setAllGuests] = useState([]);
+  const { hasPermission } = useAuth();
+  const navigate = useNavigate();
+  const [guests, setGuests] = useState([]);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
 
-  useEffect(() => {
-    fetchGuests();
-  }, []);
+  const canCreate = hasPermission("reception.guest.update");
+  const canCheckIn = hasPermission("reception.checkin");
 
-  const fetchGuests = () => {
+  const load = async () => {
     setLoading(true);
-    getApi(
-      "/reception/guests",
-      (res) => {
-        console.log(res.data.data, "guest here");
-        setAllGuests(res.data.data || []);
-        setLoading(false);
-      },
-      (err) => {
-        console.error("Error fetching guests:", err);
-        setLoading(false);
-      },
-    );
+    try {
+      const res = await guestService.getGuests();
+      setGuests(res.data.data || []);
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not load guests"));
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const filteredGuests = useMemo(() => {
-    if (!search.trim()) return allGuests;
+  useEffect(() => {
+    load();
+  }, []);
 
-    const searchTerm = search.toLowerCase().trim();
-
-    return allGuests.filter((guest) => {
-      // Combine all searchable fields and convert to lowercase for case-insensitive matching
-      const fullName =
-        `${guest.firstName || ""} ${guest.lastName || ""}`.toLowerCase();
-      const phone = guest.phone?.toLowerCase() || "";
-      const email = guest.email?.toLowerCase() || "";
-      const state = guest.state?.toLowerCase() || "";
-      const idNumber = guest.idNumber?.toLowerCase() || "";
-
-      return (
-        fullName.includes(searchTerm) ||
-        phone.includes(searchTerm) ||
-        email.includes(searchTerm) ||
-        state.includes(searchTerm) ||
-        idNumber.includes(searchTerm)
-      );
-    });
-  }, [allGuests, search]); // Only recalculates if allGuests or search changes
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return guests;
+    return guests.filter((guest) =>
+      [
+        `${guest.firstName || ""} ${guest.lastName || ""}`,
+        guest.phone,
+        guest.email,
+        guest.guestId,
+        guest.idNumber,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(term)),
+    );
+  }, [guests, search]);
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-slate-800">Guest Directory</h1>
-        <Link
-          to="/reception/reservations/new"
-          className="bg-primary-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-700 flex items-center gap-2"
-        >
-          <HiOutlinePlus /> New Reservation
-        </Link>
-      </div>
+      <PageHeader
+        title="Guests"
+        description="Find a guest quickly, or register a new one."
+        actions={
+          canCreate ? (
+            <button
+              type="button"
+              className={buttonPrimary}
+              onClick={() => setFormOpen(true)}
+            >
+              <HiOutlinePlus className="w-5 h-5" /> Register New Guest
+            </button>
+          ) : null
+        }
+      />
 
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+      <Panel>
         <div className="p-4 border-b border-slate-100">
-          <div className="relative">
-            <HiOutlineSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
-            <input
-              type="text"
-              placeholder="Search by name, phone, email, state, or ID..."
-              className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-
-            {/* Clear button (only shows when typing) */}
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
-                title="Clear search"
-              >
-                <HiOutlineX className="w-5 h-5" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search guest by name, phone number or ID..."
+          />
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-xs">
-              <tr>
-                <th className="px-6 py-3">Guest Name</th>
-                <th className="px-6 py-3">Contact</th>
-                <th className="px-6 py-3">State</th>
-                <th className="px-6 py-3">Status</th>
-                <th className="px-6 py-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
+        {loading ? (
+          <p className="p-6 text-sm text-slate-500">Loading guests…</p>
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            title={search ? "No guest matches this search" : "No guests yet"}
+            message={
+              search
+                ? "Check the spelling, or try the phone number."
+                : "Register the first guest to start a booking."
+            }
+            action={
+              canCreate ? (
+                <button
+                  type="button"
+                  className={buttonPrimary}
+                  onClick={() => setFormOpen(true)}
+                >
+                  <HiOutlineUserAdd className="w-5 h-5" /> Register New Guest
+                </button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-slate-50">
                 <tr>
-                  <td
-                    colSpan="5"
-                    className="px-6 py-8 text-center text-slate-500"
-                  >
-                    Loading guests...
-                  </td>
+                  <th className={thClass}>Guest name</th>
+                  <th className={thClass}>Phone number</th>
+                  <th className={thClass}>Guest ID</th>
+                  <th className={thClass}>Last visit</th>
+                  <th className={thClass}>Current status</th>
+                  <th className={thClass}>Action</th>
                 </tr>
-              ) : filteredGuests.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan="5"
-                    className="px-6 py-8 text-center text-slate-500"
-                  >
-                    {search
-                      ? `No guests found matching "${search}"`
-                      : "No guests in the system yet."}
-                  </td>
-                </tr>
-              ) : (
-                filteredGuests.map((guest) => (
-                  <tr
-                    key={guest._id}
-                    className="hover:bg-slate-50 transition-colors"
-                  >
-                    <td className="px-6 py-4 font-medium text-slate-800">
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtered.map((guest) => (
+                  <tr key={guest._id} className="hover:bg-slate-50">
+                    <td className={`${tdClass} font-semibold text-slate-900`}>
                       {guest.firstName} {guest.lastName}
+                      {guest.isVip && (
+                        <span className="ml-2 text-xs font-bold text-amber-700">
+                          VIP
+                        </span>
+                      )}
                     </td>
-                    <td className="px-6 py-4 text-slate-600">
-                      <div>{guest.phone}</div>
-                      <div className="text-xs text-slate-400">
-                        {guest.email || "No email"}
-                      </div>
+                    <td className={tdClass}>{guest.phone}</td>
+                    <td className={tdClass}>{guest.guestId || "—"}</td>
+                    <td className={tdClass}>{shortDate(guest.lastVisit)}</td>
+                    <td className={tdClass}>
+                      {guest.inHouse ? (
+                        <StatusBadge status="ACTIVE" />
+                      ) : (
+                        <span className="text-slate-500">Not staying</span>
+                      )}
                     </td>
-                    <td className="px-6 py-4 text-slate-600">
-                      {guest.state || "-"}
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="px-2 py-1 bg-emerald-50 text-emerald-700 text-xs rounded-full">
-                        Active
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className={tdClass}>
                       <Link
                         to={`/reception/guests/${guest._id}`}
-                        className="text-primary-600 hover:text-primary-800 font-medium"
+                        className={buttonSecondary}
                       >
-                        View Profile
+                        View guest
                       </Link>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <GuestFormModal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        canCheckIn={canCheckIn}
+        onCreated={(guest, options) => {
+          setFormOpen(false);
+          if (options?.checkIn) {
+            // Go straight to the walk-in check-in steps for this guest.
+            navigate(
+              `/reception/check-in?mode=walkin&guestId=${guest._id}`,
+            );
+            return;
+          }
+          toast.success(`${guest.firstName} ${guest.lastName} is ready`);
+          load();
+        }}
+      />
     </div>
   );
 }

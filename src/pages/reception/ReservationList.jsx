@@ -154,12 +154,18 @@ export default function ReservationList() {
       });
     }
     if (reservation.status === "CONFIRMED") {
-      actions.push({
-        label: "Check In",
-        icon: HiOutlineLogin,
-        onClick: () => handleCheckIn(reservation),
-        color: "text-primary-600 hover:bg-primary-50",
-      });
+      // The check-in button shows only when the room can take the guest.
+      const roomAvailable =
+        reservation.room &&
+        ["AVAILABLE", "RESERVED"].includes(reservation.room.status);
+      if (roomAvailable) {
+        actions.push({
+          label: "Check In",
+          icon: HiOutlineLogin,
+          onClick: () => handleCheckIn(reservation),
+          color: "text-primary-600 hover:bg-primary-50",
+        });
+      }
       actions.push({
         label: "Cancel",
         icon: HiOutlineX,

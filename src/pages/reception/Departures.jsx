@@ -46,8 +46,8 @@ export default function Departures() {
   return (
     <div>
       <PageHeader
-        title="Departures"
-        subtitle="Guests checking out today, overdue stays and outstanding balances"
+        title="Today's departures"
+        description="Guests leaving today, with the amount each guest still owes."
         actions={
           <button
             type="button"
@@ -119,7 +119,7 @@ export default function Departures() {
                           className={buttonSecondary}
                           to={`/reception/folios/${stay._id}`}
                         >
-                          Folio
+                          Guest bill
                         </Link>
                         <Link
                           className={buttonPrimary}

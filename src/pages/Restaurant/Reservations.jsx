@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { reservationService, tableService } from "../../services/restaurantService";
 import { CalendarDays, Plus, X } from "lucide-react";
 import toast from "react-hot-toast";
+import { useAuth } from "../../context/AuthContext";
 
 const STATUSES = [
   "PENDING",
@@ -29,6 +30,10 @@ const emptyForm = () => ({
 });
 
 export default function Reservations() {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission("restaurant.reservations.create");
+  const canUpdate = hasPermission("restaurant.reservations.update");
+  const canDelete = hasPermission("restaurant.reservations.delete");
   const [reservations, setReservations] = useState([]);
   const [tables, setTables] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -146,7 +151,11 @@ export default function Reservations() {
           </select>
           <button
             onClick={() => setShowForm(true)}
-            className="flex items-center gap-2 bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-lg font-semibold text-sm"
+            disabled={!canCreate}
+            title={
+              canCreate ? undefined : "Your role cannot take reservations"
+            }
+            className="flex items-center gap-2 bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg font-semibold text-sm"
           >
             <Plus size={16} /> New Reservation
           </button>
@@ -203,10 +212,16 @@ export default function Reservations() {
                   <td className="px-6 py-4">
                     <select
                       value={reservation.status}
+                      disabled={!canUpdate}
+                      title={
+                        canUpdate
+                          ? undefined
+                          : "Your role cannot change a reservation"
+                      }
                       onChange={(e) =>
                         handleStatusChange(reservation, e.target.value)
                       }
-                      className="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white"
+                      className="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                     >
                       {STATUSES.map((status) => (
                         <option key={status} value={status}>
@@ -218,7 +233,13 @@ export default function Reservations() {
                   <td className="px-6 py-4">
                     <button
                       onClick={() => handleCancel(reservation)}
-                      className="text-xs px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100"
+                      disabled={!canDelete}
+                      title={
+                        canDelete
+                          ? undefined
+                          : "Your role cannot cancel a reservation"
+                      }
+                      className="text-xs px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed"
                     >
                       Cancel
                     </button>

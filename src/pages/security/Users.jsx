@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { securityService } from "../../services/security/securityService";
 import { hotelAdminService } from "../../services/hotelAdmin/hotelAdminService";
 import { errorMessage } from "../../services/http";
+import { staffRoleForDepartment } from "../../utils/departmentRoles";
 import {
   PageHeader,
   Panel,
@@ -120,6 +121,28 @@ export default function Users() {
     outlets: null,
   });
 
+  // One department decides the role, so the form shows it instead of a free
+  // choice. No department, or several, falls back to the role list.
+  const selectedDepartment = useMemo(() => {
+    if (form.departmentIds.length !== 1) return null;
+    if (!Array.isArray(scopeOptions.departments)) return null;
+    return (
+      scopeOptions.departments.find(
+        (department) => String(department._id) === String(form.departmentIds[0]),
+      ) || null
+    );
+  }, [form.departmentIds, scopeOptions.departments]);
+
+  // Only a new account takes the role from the department. An edit keeps the
+  // role it already has, so opening the form never changes access by itself.
+  const derivedRole =
+    editing === "new" && selectedDepartment
+      ? staffRoleForDepartment(selectedDepartment)
+      : "";
+
+  const roleLabel = (key) =>
+    roles.find((role) => role.key === key)?.name || key;
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -210,6 +233,9 @@ export default function Users() {
 
   const payload = () => ({
     ...form,
+    // The department decides the role; sending it keeps an edited department
+    // in step with the account.
+    role: derivedRole || form.role,
     roleId: form.roleId || undefined,
     propertyIds: form.propertyIds,
     departmentIds: form.departmentIds,
@@ -472,17 +498,28 @@ export default function Users() {
             <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1">
               Role
             </label>
-            <select
-              className={inputClass}
-              value={form.role}
-              onChange={(event) => set("role", event.target.value)}
-            >
-              {roleOptions.map((role) => (
-                <option key={role.key} value={role.key}>
-                  {role.name}
-                </option>
-              ))}
-            </select>
+            {derivedRole ? (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-sm font-medium text-slate-800">
+                  {roleLabel(derivedRole)}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  From the {selectedDepartment?.name} department
+                </p>
+              </div>
+            ) : (
+              <select
+                className={inputClass}
+                value={form.role}
+                onChange={(event) => set("role", event.target.value)}
+              >
+                {roleOptions.map((role) => (
+                  <option key={role.key} value={role.key}>
+                    {role.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div>
@@ -511,7 +548,7 @@ export default function Users() {
 
           <ScopePicker
             label="Department access"
-            hint="Leave everything unchecked for all departments"
+            hint="The role follows the department when one is selected"
             options={scopeOptions.departments}
             selected={form.departmentIds}
             onToggle={(id) => toggleScope("departmentIds", id)}

@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom";
 import GlobalSearch from "../../../components/GlobalSearch";
+import { useAuth } from "../../../context/AuthContext";
 import {
   HiOutlineHome,
   HiOutlineUsers,
@@ -18,43 +19,98 @@ import {
 } from "react-icons/hi";
 
 const navItems = [
-  { path: "/reception/dashboard", name: "Dashboard", icon: HiOutlineHome },
-  { path: "/reception/guests", name: "Guests", icon: HiOutlineUsers },
+  {
+    path: "/reception/dashboard",
+    name: "Dashboard",
+    icon: HiOutlineHome,
+    permission: "reception.view",
+  },
+  {
+    path: "/reception/guests",
+    name: "Guests",
+    icon: HiOutlineUsers,
+    permission: "reception.guest.view",
+  },
   {
     path: "/reception/reservations",
     name: "Reservations",
     icon: HiOutlineCalendar,
+    permission: "reception.view",
   },
-  { path: "/reception/rooms", name: "Room Status", icon: HiOutlineKey },
+  {
+    path: "/reception/rooms",
+    name: "Room Status",
+    icon: HiOutlineKey,
+    permission: "reception.view",
+  },
   {
     path: "/reception/current-guests",
     name: "Current Guests",
     icon: HiOutlineUserGroup,
+    permission: "reception.view",
   },
-  { path: "/reception/arrivals", name: "Arrivals", icon: HiOutlineTrendingUp },
+  {
+    path: "/reception/arrivals",
+    name: "Arrivals",
+    icon: HiOutlineTrendingUp,
+    permission: "reception.view",
+  },
   {
     path: "/reception/departures",
     name: "Departures",
     icon: HiOutlineTrendingDown,
+    permission: "reception.view",
   },
-  { path: "/reception/check-in", name: "Check-In", icon: HiOutlineLogin },
-  { path: "/reception/check-out", name: "Check-Out", icon: HiOutlineLogout },
+  {
+    path: "/reception/check-in",
+    name: "Check-In",
+    icon: HiOutlineLogin,
+    permission: "reception.checkin",
+  },
+  {
+    path: "/reception/check-out",
+    name: "Check-Out",
+    icon: HiOutlineLogout,
+    permission: "reception.checkout",
+  },
   {
     path: "/reception/folios",
     name: "Folios",
     icon: HiOutlineClipboardList,
+    permission: "reception.view",
   },
-  { path: "/reception/payments", name: "Payments", icon: HiOutlineCash },
+  {
+    path: "/reception/payments",
+    name: "Payments",
+    icon: HiOutlineCash,
+    permission: "reception.view",
+  },
   {
     path: "/reception/invoices",
     name: "Invoices",
     icon: HiOutlineDocumentText,
+    permission: "reception.view",
   },
-  { path: "/reception/activity", name: "Activity Log", icon: HiOutlineClock },
-  { path: "/reception/settings", name: "Settings", icon: HiOutlineCog },
+  {
+    path: "/reception/activity",
+    name: "Activity Log",
+    icon: HiOutlineClock,
+    permission: "reception.view",
+  },
+  {
+    path: "/reception/settings",
+    name: "Settings",
+    icon: HiOutlineCog,
+    permission: "reception.settings.manage",
+  },
 ];
 
 export default function Sidebar() {
+  const { hasPermission } = useAuth();
+  const visibleNavItems = navItems.filter((item) =>
+    hasPermission(item.permission),
+  );
+
   return (
     <aside className="w-64 bg-white border-r border-slate-200 h-screen flex flex-col fixed left-0 top-0">
       <div className="p-6 border-b border-slate-100">
@@ -68,7 +124,7 @@ export default function Sidebar() {
       </div>
 
       <nav className="flex-1 overflow-y-auto p-4 space-y-1">
-        {navItems.map((item) => (
+        {visibleNavItems.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}

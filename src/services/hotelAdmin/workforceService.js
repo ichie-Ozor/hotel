@@ -46,6 +46,10 @@ export const workforceService = {
     }),
   setManagerPolicy: (departmentId, data) =>
     httpPut(`/hotel-admin/departments/${departmentId}/manager-policy`, data),
+  setManagerPermissions: (departmentId, permissions) =>
+    httpPut(`/hotel-admin/departments/${departmentId}/manager-permissions`, {
+      permissions,
+    }),
 
   setOwner: (userId) => httpPut("/hotel-admin/owner", { userId }),
 };

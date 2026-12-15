@@ -48,8 +48,8 @@ export default function InvoicesList() {
   return (
     <div>
       <PageHeader
-        title="Invoices"
-        subtitle="Guest invoices with tax, discount and payment status"
+        title="Invoices & receipts"
+        description="Guest invoices with tax, discount and the payment status."
         actions={
           <>
             <input

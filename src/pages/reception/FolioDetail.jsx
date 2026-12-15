@@ -1,547 +1,553 @@
-import { useState, useEffect } from "react";
-import { getApi, postApi } from "../../utils/api";
-import { useParams, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { stayService } from "../../services/reception/stayService";
 import { paymentService } from "../../services/reception/paymentService";
-import { formatCurrency } from "../../utils/formatCurrency";
-import { HiOutlinePlus, HiOutlineX } from "react-icons/hi";
+import { errorMessage } from "../../services/reception/http";
+import { formatCurrency, parseKobo } from "../../utils/formatCurrency";
+import { useAuth } from "../../context/AuthContext";
+import {
+  PageHeader,
+  Panel,
+  SectionTitle,
+  StatusBadge,
+  Modal,
+  ConfirmDialog,
+  Field,
+  Notice,
+  inputClass,
+  buttonPrimary,
+  buttonSecondary,
+  buttonDanger,
+} from "./components/ReceptionWidgets";
+
+const shortDateTime = (value) =>
+  value ? new Date(value).toLocaleString("en-NG") : "—";
+
+const METHODS = [
+  ["CASH", "Cash"],
+  ["POS", "POS machine"],
+  ["CARD", "Card"],
+  ["BANK_TRANSFER", "Bank transfer"],
+  ["OTHER", "Other"],
+];
 
 export default function FolioDetail() {
   const { stayId } = useParams();
-  const navigate = useNavigate();
+  const { hasPermission } = useAuth();
   const [folio, setFolio] = useState(null);
-  const [items, setItems] = useState([]); // Will hold CHARGES
-  const [payments, setPayments] = useState([]); // Will hold PAYMENTS
-  const [showAddCharge, setShowAddCharge] = useState(false);
-  const [showPayment, setShowPayment] = useState(false);
+  const [items, setItems] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [stay, setStay] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    loadData();
-  }, [stayId]);
-
-  const loadData = () => {
-    setLoading(true);
-
-    // 1. Fetch the Folio Summary
-    getApi(
-      `/reception/folios/${stayId}`,
-      (folioRes) => {
-        const folioData = folioRes.data.data;
-        console.log(folioData, "folio data");
-        setFolio(folioData);
-
-        // 2. Fetch ALL Folio Items
-        getApi(
-          `/reception/folios/${stayId}/items`,
-          (itemsRes) => {
-            const allItems = itemsRes.data.data || [];
-
-            // Filter strictly based on sourceType (case-insensitive for safety)
-            const chargesList = allItems.filter(
-              (item) => item.sourceType?.toUpperCase() !== "PAYMENT",
-            );
-            const itemsAsPayments = allItems.filter(
-              (item) => item.sourceType?.toUpperCase() === "PAYMENT",
-            );
-
-            setItems(chargesList);
-
-            // 3. Also fetch from the dedicated payments endpoint (if your backend uses one)
-            getApi(
-              `/reception/payment?folio=${folioData._id}`,
-              (payRes) => {
-                // Combine payments from FolioItems and the dedicated Payment endpoint
-                const dedicatedPayments = payRes.data.data || [];
-                setPayments([...itemsAsPayments, ...dedicatedPayments]);
-                setLoading(false);
-              },
-              () => {
-                // If the dedicated endpoint doesn't exist, just use the filtered FolioItems
-                setPayments(itemsAsPayments);
-                setLoading(false);
-              },
-            );
-          },
-          (err) => {
-            console.log(err, "error fetching items");
-            setLoading(false);
-          },
-        );
-      },
-      (err) => {
-        console.log(err, "error fetching folio");
-        setLoading(false);
-      },
-    );
-  };
-
-  const handleVoidItem = async (itemId) => {
-    if (!window.confirm("Are you sure you want to void this charge?")) return;
-    const reason = window.prompt("Reason for voiding:");
-    if (!reason) return;
-    try {
-      await stayService.voidFolioItem(stayId, itemId, reason);
-      toast.success("Item voided");
-      loadData();
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to void");
-    }
-  };
-
-  if (loading)
-    return (
-      <div className="text-center py-12 text-slate-500">Loading folio...</div>
-    );
-  if (!folio)
-    return (
-      <div className="text-center py-12 text-rose-600">Folio not found</div>
-    );
-
-  return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <button
-            onClick={() => navigate(-1)}
-            className="text-sm text-slate-500 hover:text-slate-700 mb-1"
-          >
-            ← Back
-          </button>
-          <h1 className="text-[16px] font-bold text-slate-800">
-            Guest Folio{" "}
-            <span className="text-[28px] text-emerald-600">
-              {folio.guest.firstName.charAt(0).toUpperCase() +
-                folio.guest.firstName.slice(1)}{" "}
-              {folio.guest.lastName.charAt(0).toUpperCase() +
-                folio.guest.lastName.slice(1)}
-            </span>
-          </h1>
-        </div>
-        <div className="flex gap-2">
-          <button
-            onClick={() => setShowAddCharge(true)}
-            className="bg-slate-100 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-200 flex items-center gap-2"
-          >
-            <HiOutlinePlus /> Add Charge
-          </button>
-          <button
-            onClick={() => setShowPayment(true)}
-            className="bg-primary-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-700 flex items-center gap-2"
-          >
-            <HiOutlinePlus /> Record Payment
-          </button>
-        </div>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <p className="text-xs text-slate-500 uppercase tracking-wide">
-            Total Charges
-          </p>
-          <p className="text-2xl font-bold text-slate-800 mt-1">
-            {formatCurrency(folio.totalCharges)}
-          </p>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <p className="text-xs text-slate-500 uppercase tracking-wide">
-            Total Payments
-          </p>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">
-            {formatCurrency(folio.totalPayments)}
-          </p>
-        </div>
-        <div
-          className={`rounded-xl border p-5 ${
-            folio.balance > 0
-              ? "bg-rose-50 border-rose-200"
-              : "bg-emerald-50 border-emerald-200"
-          }`}
-        >
-          <p className="text-xs text-slate-600 uppercase tracking-wide">
-            Balance
-          </p>
-          <p
-            className={`text-2xl font-bold mt-1 ${
-              folio.balance > 0 ? "text-rose-700" : "text-emerald-700"
-            }`}
-          >
-            {formatCurrency(folio.balance)}
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Charges Column */}
-        <div className="bg-white rounded-xl border border-slate-200">
-          <div className="p-4 border-b border-slate-100 flex justify-between items-center">
-            <h2 className="font-semibold text-slate-800">Charges</h2>
-            <span className="text-xs text-slate-500">{items.length} items</span>
-          </div>
-          <div className="divide-y divide-slate-100 max-h-125 overflow-y-auto">
-            {items.length === 0 ? (
-              <p className="p-6 text-center text-slate-500 text-sm">
-                No charges recorded yet
-              </p>
-            ) : (
-              items.map((item) => (
-                <div
-                  key={item._id}
-                  className={`p-4 ${item.voided ? "opacity-50 bg-slate-50" : ""}`}
-                >
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <p className="font-medium text-slate-800 text-sm">
-                        {item.description}
-                      </p>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {item.department} • {item.sourceType?.replace("_", " ")}{" "}
-                        • Qty: {item.quantity} ×{" "}
-                        {formatCurrency(item.unitPrice)}
-                      </p>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        {new Date(item.createdAt).toLocaleString()}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-semibold text-slate-800">
-                        {formatCurrency(item.amount)}
-                      </p>
-                      {item.voided ? (
-                        <span className="text-xs text-rose-600 font-bold">
-                          VOIDED
-                        </span>
-                      ) : (
-                        <button
-                          onClick={() => handleVoidItem(item._id)}
-                          className="text-xs text-slate-400 hover:text-rose-600 mt-1 transition-colors"
-                        >
-                          Void
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Payments Column */}
-        <div className="bg-white rounded-xl border border-slate-200">
-          <div className="p-4 border-b border-slate-100 flex justify-between items-center">
-            <h2 className="font-semibold text-slate-800">Payments</h2>
-            <span className="text-xs text-slate-500">
-              {payments.length} payments
-            </span>
-          </div>
-          <div className="divide-y divide-slate-100 max-h-125 overflow-y-auto">
-            {payments.length === 0 ? (
-              <p className="p-6 text-center text-slate-500 text-sm">
-                No payments recorded yet
-              </p>
-            ) : (
-              payments.map((pay) => (
-                <div key={pay._id} className="p-4">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <p className="font-medium text-emerald-700 text-sm">
-                        Payment Received
-                      </p>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {pay.method || pay.sourceType || "PAYMENT"} •{" "}
-                        {pay.department || "Front Office"}
-                      </p>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        {pay.description || pay.reference || "No reference"}
-                      </p>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        {new Date(pay.createdAt || pay.date).toLocaleString()}
-                      </p>
-                    </div>
-                    <p className="font-semibold text-emerald-600">
-                      -{formatCurrency(pay.amount)}
-                    </p>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Add Charge Modal */}
-      {showAddCharge && (
-        <AddChargeModal
-          stayId={stayId}
-          folioId={folio._id}
-          onClose={() => setShowAddCharge(false)}
-          onSuccess={() => {
-            setShowAddCharge(false);
-            loadData();
-          }}
-        />
-      )}
-
-      {/* Payment Modal */}
-      {showPayment && (
-        <PaymentModal
-          folioId={folio._id}
-          balance={folio.balance}
-          onClose={() => setShowPayment(false)}
-          onSuccess={() => {
-            setShowPayment(false);
-            loadData();
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function AddChargeModal({ stayId, folioId, onClose, onSuccess }) {
-  const [form, setForm] = useState({
-    department: "Front Office",
+  const [chargeOpen, setChargeOpen] = useState(false);
+  const [chargeForm, setChargeForm] = useState({
     description: "",
+    department: "Front Office",
     quantity: 1,
-    unitPrice: 0,
-    sourceType: "OTHER",
+    unitPrice: "",
   });
-  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      await stayService.addFolioItem(stayId, { ...form, folioId });
-      toast.success("Charge added");
-      onSuccess();
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to add charge");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="text-lg font-semibold text-slate-800">Add Charge</h3>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600"
-          >
-            <HiOutlineX className="w-5 h-5" />
-          </button>
-        </div>
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Description
-            </label>
-            <input
-              required
-              value={form.description}
-              onChange={(e) =>
-                setForm({ ...form, description: e.target.value })
-              }
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Quantity
-              </label>
-              <input
-                type="number"
-                min="1"
-                required
-                value={form.quantity}
-                onChange={(e) =>
-                  setForm({ ...form, quantity: Number(e.target.value) })
-                }
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Unit Price (₦)
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                required
-                value={form.unitPrice}
-                onChange={(e) =>
-                  setForm({ ...form, unitPrice: Number(e.target.value) })
-                }
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Source Type
-            </label>
-            <select
-              value={form.sourceType}
-              onChange={(e) => setForm({ ...form, sourceType: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none bg-white"
-            >
-              <option value="ROOM">Room</option>
-              <option value="RESTAURANT">Restaurant</option>
-              <option value="BAR">Bar</option>
-              <option value="LAUNDRY">Laundry</option>
-              <option value="ROOM_SERVICE">Room Service</option>
-              <option value="MINIBAR">Minibar</option>
-              <option value="OTHER">Other</option>
-            </select>
-          </div>
-          <div className="bg-slate-50 p-3 rounded-lg text-sm">
-            <div className="flex justify-between">
-              <span className="text-slate-600">Total:</span>{" "}
-              <span className="font-bold text-slate-800">
-                {formatCurrency(form.quantity * form.unitPrice)}
-              </span>
-            </div>
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-primary-600 text-white py-2.5 rounded-lg font-medium hover:bg-primary-700 disabled:bg-slate-300"
-          >
-            {loading ? "Adding..." : "Add Charge"}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function PaymentModal({ folioId, balance, onClose, onSuccess }) {
-  const [form, setForm] = useState({
-    // Adjust the division by 100 if your frontend already receives Naira instead of Kobo
-    amount: balance > 0 ? balance.toFixed(2) : 0,
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [paymentForm, setPaymentForm] = useState({
+    amount: "",
     method: "CASH",
     reference: "",
     notes: "",
   });
-  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    console.log("submit");
+  const [voidTarget, setVoidTarget] = useState(null);
+  const [voidReason, setVoidReason] = useState("");
+
+  const load = async () => {
     setLoading(true);
     try {
-      const amountInBaseUnit = Math.round(Number(form.amount));
+      const [folioRes, itemsRes, stayRes] = await Promise.all([
+        stayService.getFolio(stayId),
+        stayService.getFolioItems(stayId),
+        stayService.getStay(stayId).catch(() => null),
+      ]);
+      const folioData = folioRes.data.data;
+      setFolio(folioData);
+      setItems(itemsRes.data.data || []);
+      setStay(stayRes?.data?.data?.stay || null);
 
-      // await paymentService.createPayment({
-      //   folioId,
-      //   amount: amountInBaseUnit,
-      //   method: form.method,
-      //   reference: form.reference,
-      //   notes: form.notes,
-      // });
-      postApi(
-        "/reception/payment",
-        {
-          folioId,
-          amount: amountInBaseUnit,
-          method: form.method,
-          reference: form.reference,
-          notes: form.notes,
-        },
-        (res) => {
-          console.log(res, "payment recorded");
-          toast.success("Payment recorded");
-          onSuccess();
-        },
-      );
+      if (folioData?._id) {
+        const byFolio = await paymentService
+          .getPayments({ folio: folioData._id, limit: 100 })
+          .catch(() => null);
+        setPayments(byFolio?.data?.data?.records || []);
+      }
     } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to record payment");
+      toast.error(errorMessage(error, "Could not load the guest bill"));
     } finally {
       setLoading(false);
     }
   };
 
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stayId]);
+
+  const addCharge = async (event) => {
+    event.preventDefault();
+    if (!chargeForm.description.trim())
+      return toast.error("Write what the charge is for");
+    if (!chargeForm.unitPrice || Number(chargeForm.unitPrice) <= 0)
+      return toast.error("Enter the amount of the charge");
+    setBusy(true);
+    try {
+      await stayService.addFolioItem(stayId, {
+        description: chargeForm.description.trim(),
+        department: chargeForm.department,
+        quantity: Number(chargeForm.quantity) || 1,
+        unitPrice: parseKobo(chargeForm.unitPrice),
+        sourceType: "OTHER",
+      });
+      toast.success("Charge added to the bill");
+      setChargeOpen(false);
+      setChargeForm({
+        description: "",
+        department: "Front Office",
+        quantity: 1,
+        unitPrice: "",
+      });
+      await load();
+    } catch (error) {
+      toast.error(errorMessage(error, "The charge could not be added"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const receivePayment = async (event) => {
+    event.preventDefault();
+    if (!paymentForm.amount || Number(paymentForm.amount) <= 0)
+      return toast.error("Enter the amount the guest is paying");
+    setBusy(true);
+    try {
+      await paymentService.payFolio(folio._id, {
+        folioId: folio._id,
+        amount: parseKobo(paymentForm.amount),
+        paymentMethod: paymentForm.method,
+        reference: paymentForm.reference,
+        notes: paymentForm.notes,
+      });
+      toast.success("Money received and saved");
+      setPaymentOpen(false);
+      setPaymentForm({ amount: "", method: "CASH", reference: "", notes: "" });
+      await load();
+    } catch (error) {
+      toast.error(errorMessage(error, "The payment could not be saved"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const voidItem = async () => {
+    if (!voidReason.trim()) return toast.error("Give the reason for voiding");
+    setBusy(true);
+    try {
+      await stayService.voidFolioItem(stayId, voidTarget._id, voidReason.trim());
+      toast.success("Charge removed from the bill");
+      setVoidTarget(null);
+      setVoidReason("");
+      await load();
+    } catch (error) {
+      toast.error(errorMessage(error, "The charge could not be voided"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading)
+    return <div className="text-center py-16 text-slate-500">Loading guest bill…</div>;
+
+  if (!folio)
+    return (
+      <div className="text-center py-16 text-slate-600">
+        This guest bill was not found.
+      </div>
+    );
+
+  const guestName = folio.guest
+    ? `${folio.guest.firstName} ${folio.guest.lastName}`
+    : "Guest";
+  const visibleCharges = items.filter((item) => !item.voided);
+
   return (
-    <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="text-lg font-semibold text-slate-800">
-            Record Payment
-          </h3>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600"
+    <div>
+      <PageHeader
+        title={`Guest bill · ${guestName}`}
+        description={
+          stay?.room?.roomNumber
+            ? `Room ${stay.room.roomNumber} · in house`
+            : "Guest bill"
+        }
+        actions={
+          <>
+            <Link className={buttonSecondary} to="/reception/current-guests">
+              Current guests
+            </Link>
+            {hasPermission("reception.checkout") && stay?._id && (
+              <Link
+                className={buttonPrimary}
+                to={`/reception/check-out?stayId=${stay._id}`}
+              >
+                Check out
+              </Link>
+            )}
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <p className="text-sm text-slate-600">Total charges</p>
+          <p className="text-2xl font-bold text-slate-900">
+            {formatCurrency(folio.totalCharges || 0)}
+          </p>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <p className="text-sm text-slate-600">Money received</p>
+          <p className="text-2xl font-bold text-emerald-700">
+            {formatCurrency(folio.totalPayments || 0)}
+          </p>
+        </div>
+        <div
+          className={`rounded-xl border-2 p-4 ${
+            (folio.balance || 0) > 0
+              ? "bg-rose-50 border-rose-300"
+              : "bg-emerald-50 border-emerald-300"
+          }`}
+        >
+          <p className="text-sm text-slate-700">Amount remaining</p>
+          <p
+            className={`text-2xl font-bold ${
+              (folio.balance || 0) > 0 ? "text-rose-700" : "text-emerald-700"
+            }`}
           >
-            <HiOutlineX className="w-5 h-5" />
+            {formatCurrency(folio.balance || 0)}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-5">
+        {hasPermission("reception.update") && (
+          <button
+            type="button"
+            className={buttonSecondary}
+            onClick={() => setChargeOpen(true)}
+          >
+            Add charge
           </button>
-        </div>
-        <div className="bg-rose-50 border border-rose-200 p-3 rounded-lg mb-4 text-sm">
-          <span className="text-rose-700">Outstanding Balance:</span>{" "}
-          <span className="font-bold text-rose-800">
-            {formatCurrency(balance)}
-          </span>
-        </div>
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Amount (₦)
-            </label>
+        )}
+        {hasPermission("reception.payment.create") && folio.status !== "CLOSED" && (
+          <button
+            type="button"
+            className={buttonPrimary}
+            onClick={() => setPaymentOpen(true)}
+          >
+            Receive payment
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <Panel>
+          <SectionTitle>
+            Charges
+            <span className="ml-2 text-sm font-normal text-slate-500">
+              {visibleCharges.length} item{visibleCharges.length === 1 ? "" : "s"}
+            </span>
+          </SectionTitle>
+          {items.length === 0 ? (
+            <p className="p-4 text-sm text-slate-500">No charges yet.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 max-h-[26rem] overflow-y-auto">
+              {items.map((item) => (
+                <li
+                  key={item._id}
+                  className={`px-4 py-3 flex items-start justify-between gap-3 ${
+                    item.voided ? "opacity-60" : ""
+                  }`}
+                >
+                  <div>
+                    <p className="font-medium text-slate-900">
+                      {item.description}
+                      {item.voided && (
+                        <span className="ml-2 text-xs font-bold text-rose-700">
+                          Removed
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {item.department} · {shortDateTime(item.createdAt)}
+                    </p>
+                    {item.voidReason && (
+                      <p className="text-xs text-rose-700">
+                        Reason: {item.voidReason}
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-semibold text-slate-900">
+                      {formatCurrency(item.amount)}
+                    </p>
+                    {!item.voided &&
+                      hasPermission("reception.folio.void") &&
+                      folio.status !== "CLOSED" && (
+                        <button
+                          type="button"
+                          className="text-xs font-semibold text-rose-700 hover:underline"
+                          onClick={() => {
+                            setVoidTarget(item);
+                            setVoidReason("");
+                          }}
+                        >
+                          Void
+                        </button>
+                      )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel>
+          <SectionTitle>Money received</SectionTitle>
+          {payments.length === 0 ? (
+            <p className="p-4 text-sm text-slate-500">No payments yet.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 max-h-[26rem] overflow-y-auto">
+              {payments.map((payment) => (
+                <li
+                  key={payment._id}
+                  className="px-4 py-3 flex items-start justify-between gap-3"
+                >
+                  <div>
+                    <p className="font-medium text-slate-900">
+                      {formatCurrency(payment.amount)}
+                      <span className="ml-2 text-xs font-normal text-slate-500">
+                        {String(payment.method || "").replace(/_/g, " ")}
+                      </span>
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {payment.paymentNumber} ·{" "}
+                      {shortDateTime(payment.date || payment.createdAt)}
+                    </p>
+                    {payment.reference && (
+                      <p className="text-xs text-slate-500">
+                        Reference: {payment.reference}
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <StatusBadge status={payment.status || "COMPLETED"} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+
+      {/* Add charge */}
+      <Modal
+        open={chargeOpen}
+        title="Add a charge to this bill"
+        onClose={() => setChargeOpen(false)}
+        footer={
+          <>
+            <button
+              type="button"
+              className={buttonSecondary}
+              onClick={() => setChargeOpen(false)}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="add-charge-form"
+              className={buttonPrimary}
+              disabled={busy}
+            >
+              {busy ? "Adding…" : "Add charge"}
+            </button>
+          </>
+        }
+      >
+        <form id="add-charge-form" onSubmit={addCharge} className="space-y-4">
+          <Field label="What is the charge for?" required>
+            <input
+              className={inputClass}
+              value={chargeForm.description}
+              onChange={(event) =>
+                setChargeForm({ ...chargeForm, description: event.target.value })
+              }
+              placeholder="For example: laundry"
+            />
+          </Field>
+          <Field label="Department">
+            <select
+              className={inputClass}
+              value={chargeForm.department}
+              onChange={(event) =>
+                setChargeForm({ ...chargeForm, department: event.target.value })
+              }
+            >
+              {["Front Office", "Restaurant", "Bar", "Laundry", "Room Service", "Minibar", "Other"].map(
+                (name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ),
+              )}
+            </select>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Quantity" required>
+              <input
+                type="number"
+                min="1"
+                className={inputClass}
+                value={chargeForm.quantity}
+                onChange={(event) =>
+                  setChargeForm({ ...chargeForm, quantity: event.target.value })
+                }
+              />
+            </Field>
+            <Field label="Price each (₦)" required>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                className={inputClass}
+                value={chargeForm.unitPrice}
+                onChange={(event) =>
+                  setChargeForm({ ...chargeForm, unitPrice: event.target.value })
+                }
+              />
+            </Field>
+          </div>
+          <Notice tone="info">
+            Total:{" "}
+            {formatCurrency(
+              parseKobo(
+                (Number(chargeForm.quantity) || 0) *
+                  (Number(chargeForm.unitPrice) || 0),
+              ),
+            )}
+          </Notice>
+        </form>
+      </Modal>
+
+      {/* Receive payment */}
+      <Modal
+        open={paymentOpen}
+        title="Receive payment"
+        onClose={() => setPaymentOpen(false)}
+        footer={
+          <>
+            <button
+              type="button"
+              className={buttonSecondary}
+              onClick={() => setPaymentOpen(false)}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="bill-payment-form"
+              className={buttonPrimary}
+              disabled={busy}
+            >
+              {busy ? "Saving…" : "Save payment"}
+            </button>
+          </>
+        }
+      >
+        <form id="bill-payment-form" onSubmit={receivePayment} className="space-y-4">
+          <Notice tone={(folio.balance || 0) > 0 ? "warning" : "success"}>
+            Amount remaining: <strong>{formatCurrency(folio.balance || 0)}</strong>
+          </Notice>
+          <Field label="Amount to receive (₦)" required>
             <input
               type="number"
-              min="0.01"
+              min="1"
               step="0.01"
               required
-              value={form.amount}
-              onChange={(e) =>
-                setForm({ ...form, amount: Number(e.target.value) })
+              className={inputClass}
+              value={paymentForm.amount}
+              onChange={(event) =>
+                setPaymentForm({ ...paymentForm, amount: event.target.value })
               }
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
             />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Payment Method
-            </label>
+          </Field>
+          <Field label="Payment method" required>
             <select
-              value={form.method}
-              onChange={(e) => setForm({ ...form, method: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none bg-white"
+              className={inputClass}
+              value={paymentForm.method}
+              onChange={(event) =>
+                setPaymentForm({ ...paymentForm, method: event.target.value })
+              }
             >
-              <option value="CASH">Cash</option>
-              <option value="POS">POS</option>
-              <option value="BANK_TRANSFER">Bank Transfer</option>
-              <option value="CARD">Card</option>
-              <option value="OTHER">Other</option>
+              {METHODS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Reference (optional)
-            </label>
+          </Field>
+          <Field label="Reference">
             <input
-              value={form.reference}
-              onChange={(e) => setForm({ ...form, reference: e.target.value })}
-              placeholder="Transaction ID, POS slip #, etc."
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
+              className={inputClass}
+              value={paymentForm.reference}
+              onChange={(event) =>
+                setPaymentForm({ ...paymentForm, reference: event.target.value })
+              }
             />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-emerald-600 text-white py-2.5 rounded-lg font-medium hover:bg-emerald-700 disabled:bg-slate-300"
-          >
-            {loading ? "Processing..." : "Record Payment"}
-          </button>
+          </Field>
+          <Field label="Notes">
+            <input
+              className={inputClass}
+              value={paymentForm.notes}
+              onChange={(event) =>
+                setPaymentForm({ ...paymentForm, notes: event.target.value })
+              }
+            />
+          </Field>
         </form>
-      </div>
+      </Modal>
+
+      {/* Void charge */}
+      <ConfirmDialog
+        open={Boolean(voidTarget)}
+        title="Void this charge?"
+        message={`The charge “${voidTarget?.description || ""}” will be removed from the bill. It stays in the records as voided.`}
+        confirmLabel="Void charge"
+        tone="danger"
+        busy={busy}
+        onConfirm={voidItem}
+        onCancel={() => setVoidTarget(null)}
+      >
+        <div className="mt-3">
+          <Field label="Reason" required>
+            <input
+              className={inputClass}
+              value={voidReason}
+              onChange={(event) => setVoidReason(event.target.value)}
+              placeholder="For example: charged twice"
+            />
+          </Field>
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }

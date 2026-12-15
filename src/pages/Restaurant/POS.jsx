@@ -5,12 +5,16 @@ import {
   tableService,
 } from "../../services/restaurantService";
 import { Send, Plus, Minus, Trash2, Search } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 import MenuCategoryList from "./utilities/MenuCategoryList";
 import MenuItemCard from "./utilities/MenuItemCard";
 import OrderCart from "./utilities/OrderCart";
 import ModifierSelector from "./utilities/ModifierSelector";
 
 export default function POS() {
+  const { hasPermission } = useAuth();
+  const canCreateOrder = hasPermission("restaurant.orders.create");
+  const canSendToKitchen = hasPermission("restaurant.orders.sendToKitchen");
   const [categories, setCategories] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [tables, setTables] = useState([]);
@@ -27,7 +31,6 @@ export default function POS() {
     const loadMenu = async () => {
       try {
         const cats = await menuService.getCategories();
-        console.log(cats, "cattteuru");
         setCategories(cats);
         const items = await menuService.getMenuItems();
         setMenuItems(items);
@@ -241,6 +244,7 @@ export default function POS() {
         onUpdateInstruction={updateInstruction}
         onSendToKitchen={handleSendToKitchen}
         loading={loading}
+        canSend={canCreateOrder && canSendToKitchen}
       />
 
       {modifierModal && (

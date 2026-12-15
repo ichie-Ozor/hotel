@@ -60,6 +60,12 @@ export const inventoryService = {
   getItemStock: (itemId) => get(`/stock/${itemId}`),
   getMovements: (params) => get("/movements", params),
   getDepartmentInventory: (department) => get(`/departments/${department}/inventory`),
+  getDepartmentLedger: (department, params) =>
+    get(`/departments/${department}/ledger`, params),
+  recordDepartmentIntake: (department, data) =>
+    post(`/departments/${department}/intake`, data),
+  recordDepartmentUsage: (department, data) =>
+    post(`/departments/${department}/usage`, data),
   getDepartmentConsumption: (department, params) =>
     get(`/departments/${department}/consumption`, params),
 

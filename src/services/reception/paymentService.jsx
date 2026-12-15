@@ -15,4 +15,7 @@ export const paymentService = {
 
   payFolio: (folioId, data) =>
     httpPost(`/reception/folios/${folioId}/payments`, data),
+
+  voidPayment: (id, reason) =>
+    httpPost(`/reception/payments/${id}/void`, { reason }),
 };

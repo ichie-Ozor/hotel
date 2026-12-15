@@ -56,8 +56,8 @@ export default function PaymentsList() {
   return (
     <div>
       <PageHeader
-        title="Payments"
-        subtitle="Every payment received at the front desk, with printable receipts"
+        title="Payments received"
+        description="Every payment taken at the front desk, with a receipt you can print again."
         actions={
           <>
             <input

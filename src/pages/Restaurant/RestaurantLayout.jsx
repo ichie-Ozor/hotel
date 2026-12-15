@@ -8,6 +8,7 @@ import {
   ClipboardList,
   CalendarDays,
   BarChart3,
+  Boxes,
   Settings,
   LogOut,
   Menu,
@@ -19,7 +20,7 @@ export default function RestaurantLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
 
   const isAdmin = ["ADMIN", "SUPER_ADMIN"].includes(user?.role);
   const displayName =
@@ -36,22 +37,60 @@ export default function RestaurantLayout() {
 
   // Navigation links specific to the Restaurant Module
   const navLinks = [
-    { name: "Dashboard", path: "/restaurant/dashboard", icon: LayoutDashboard },
-    { name: "Point of Sale", path: "/restaurant/pos", icon: Monitor },
+    {
+      name: "Dashboard",
+      path: "/restaurant/dashboard",
+      icon: LayoutDashboard,
+      permission: "restaurant.dashboard.view",
+    },
+    {
+      name: "Point of Sale",
+      path: "/restaurant/pos",
+      icon: Monitor,
+      permission: "restaurant.pos.view",
+    },
     {
       name: "Tables & Floor",
       path: "/restaurant/tables",
       icon: UtensilsCrossed,
+      permission: "restaurant.tables.view",
     },
-    { name: "Orders", path: "/restaurant/orders", icon: ClipboardList },
-    { name: "Menu", path: "/restaurant/menu", icon: UtensilsCrossed }, // Reusing icon for simplicity
+    {
+      name: "Orders",
+      path: "/restaurant/orders",
+      icon: ClipboardList,
+      permission: "restaurant.orders.view",
+    },
+    {
+      name: "Menu",
+      path: "/restaurant/menu",
+      icon: UtensilsCrossed, // Reusing icon for simplicity
+      permission: "restaurant.menu.view",
+    },
+    {
+      name: "Department Inventory",
+      path: "/inventory/departments",
+      icon: Boxes,
+      permission: "inventory.departments.view",
+    },
     {
       name: "Reservations",
       path: "/restaurant/reservations",
       icon: CalendarDays,
+      permission: "restaurant.reservations.view",
     },
-    { name: "Reports", path: "/restaurant/reports", icon: BarChart3 },
-    { name: "Settings", path: "/restaurant/settings", icon: Settings },
+    {
+      name: "Reports",
+      path: "/restaurant/reports",
+      icon: BarChart3,
+      permission: "restaurant.reports.view",
+    },
+    {
+      name: "Settings",
+      path: "/restaurant/settings",
+      icon: Settings,
+      permission: "restaurant.settings.manage",
+    },
   ];
 
   return (
@@ -75,7 +114,11 @@ export default function RestaurantLayout() {
 
         {/* Navigation Links */}
         <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
-          {navLinks.map((link) => {
+          {navLinks
+            .filter(
+              (link) => !link.permission || hasPermission(link.permission),
+            )
+            .map((link) => {
             const Icon = link.icon;
             const isActive = location.pathname === link.path;
 
@@ -85,7 +128,7 @@ export default function RestaurantLayout() {
                 to={link.path}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${
                   isActive
-                    ? "bg-sky-600 text-white font-medium"
+                    ? "bg-sky-600 text-white font-medium border-2 border-sky-300"
                     : "hover:bg-slate-800 hover:text-white"
                 }`}
               >
@@ -96,7 +139,7 @@ export default function RestaurantLayout() {
                 {sidebarOpen && <span>{link.name}</span>}
               </NavLink>
             );
-          })}
+            })}
         </nav>
 
         {/* Bottom Actions */}

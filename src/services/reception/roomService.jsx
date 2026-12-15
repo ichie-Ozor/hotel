@@ -17,5 +17,7 @@ const promiseGet = (url) => {
 export const roomService = {
   getRoomsByFloor: () => promiseGet("/reception/dashboard/rooms-by-floor"),
 
+  getRooms: () => promiseGet("/reception/rooms"),
+
   getRoom: (id) => promiseGet(`/reception/rooms/${id}`),
 };

@@ -34,6 +34,9 @@ export const stayService = {
   getCheckoutPreview: (stayId, params = {}) =>
     httpGet(`/reception/stays/${stayId}/checkout-preview${buildQuery(params)}`),
 
+  syncCheckoutCharges: (stayId, data = {}) =>
+    httpPost(`/reception/stays/${stayId}/checkout-charges`, data),
+
   getFolio: (stayId) => httpGet(`/reception/folios/${stayId}`),
 
   getFolioItems: (stayId) => httpGet(`/reception/folios/${stayId}/items`),

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { httpGet, httpPost, errorMessage } from "../../services/reception/http";
+import { reservationService } from "../../services/reception/reservationService";
+import { errorMessage } from "../../services/reception/http";
 import { formatCurrency } from "../../utils/formatCurrency";
 import {
   PageHeader,
@@ -26,7 +27,7 @@ export default function ReservationDetail() {
   const load = async () => {
     setLoading(true);
     try {
-      const res = await httpGet(`/reception/reservations/${id}`);
+      const res = await reservationService.getReservation(id);
       setReservation(res.data.data);
     } catch (error) {
       toast.error(errorMessage(error, "Failed to load reservation"));
@@ -40,10 +41,10 @@ export default function ReservationDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const run = async (action, body = {}, successMessage) => {
+  const run = async (request, successMessage) => {
     setBusy(true);
     try {
-      await httpPost(`/reception/reservations/${id}/${action}`, body);
+      await request();
       toast.success(successMessage);
       await load();
     } catch (error) {
@@ -94,7 +95,12 @@ export default function ReservationDetail() {
                 type="button"
                 disabled={busy}
                 className={buttonPrimary}
-                onClick={() => run("confirm", {}, "Reservation confirmed")}
+                onClick={() =>
+                  run(
+                    () => reservationService.confirmReservation(id),
+                    "Reservation confirmed",
+                  )
+                }
               >
                 Confirm
               </button>
@@ -104,7 +110,12 @@ export default function ReservationDetail() {
                 type="button"
                 disabled={busy || !reservation.room}
                 className={buttonPrimary}
-                onClick={() => run("check-in", {}, "Guest checked in")}
+                onClick={() =>
+                  run(
+                    () => reservationService.checkInReservation(id),
+                    "Guest checked in",
+                  )
+                }
               >
                 Check in
               </button>
@@ -151,7 +162,12 @@ export default function ReservationDetail() {
                   type="button"
                   disabled={busy || !reason.trim()}
                   className={buttonDanger}
-                  onClick={() => run("cancel", { reason }, "Reservation cancelled")}
+                  onClick={() =>
+                    run(
+                      () => reservationService.cancelReservation(id, reason),
+                      "Reservation cancelled",
+                    )
+                  }
                 >
                   Cancel booking
                 </button>
@@ -160,7 +176,14 @@ export default function ReservationDetail() {
                   disabled={busy}
                   className={buttonSecondary}
                   onClick={() =>
-                    run("no-show", { reason: reason || "Guest did not arrive" }, "Marked as no-show")
+                    run(
+                      () =>
+                        reservationService.markNoShow(
+                          id,
+                          reason || "Guest did not arrive",
+                        ),
+                      "Marked as no-show",
+                    )
                   }
                 >
                   No-show

@@ -1,7 +1,10 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import LeaveWorkspace from "../../components/WorkspaceFallback";
 
-const ALLOWED_ROLES = ["ADMIN", "SUPER_ADMIN", "MANAGER", "BAR"];
+// Role names the security module stores for the bar, including the ones a
+// department creates. "BAR" alone missed BARTENDER and BAR_MANAGER accounts.
+const ALLOWED_ROLES = ["ADMIN", "SUPER_ADMIN", "MANAGER", "BAR", "BAR_MANAGER", "BARTENDER"];
 
 export default function BarRoute({ children }) {
   const { user, loading, hasPermission } = useAuth();
@@ -17,9 +20,10 @@ export default function BarRoute({ children }) {
 
   const canEnter =
     ALLOWED_ROLES.includes(user.role) ||
-    user.permissions?.some((permission) => permission.startsWith("bar."));
+    hasPermission("bar.view") ||
+    hasPermission("bar.orders.create");
 
-  if (!canEnter) return <Navigate to="/reception/dashboard" />;
+  if (!canEnter) return <LeaveWorkspace user={user} module="/bar" />;
 
   return children;
 }

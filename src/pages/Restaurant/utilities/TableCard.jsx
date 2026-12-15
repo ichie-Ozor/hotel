@@ -9,7 +9,7 @@ const statusColors = {
   OUT_OF_SERVICE: "bg-slate-200 text-slate-600 border-slate-400",
 };
 
-export default function TableCard({ table, onStatusChange }) {
+export default function TableCard({ table, onStatusChange, canChangeStatus = true }) {
   return (
     <div
       className={`p-4 rounded-xl border-2 flex flex-col items-center justify-center h-36 transition-all hover:shadow-md ${statusColors[table.status] || statusColors.AVAILABLE}`}
@@ -21,8 +21,12 @@ export default function TableCard({ table, onStatusChange }) {
       </span>
       <select
         value={table.status}
+        disabled={!canChangeStatus}
+        title={
+          canChangeStatus ? undefined : "Your role cannot change table status"
+        }
         onChange={(e) => onStatusChange(table._id, e.target.value)}
-        className="mt-2 text-xs font-semibold uppercase bg-white/70 border-0 rounded px-2 py-1 cursor-pointer"
+        className="mt-2 text-xs font-semibold uppercase bg-white/70 border-0 rounded px-2 py-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         onClick={(e) => e.stopPropagation()}
       >
         <option value="AVAILABLE">Available</option>

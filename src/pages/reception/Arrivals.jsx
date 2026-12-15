@@ -62,8 +62,8 @@ export default function Arrivals() {
   return (
     <div>
       <PageHeader
-        title="Arrivals"
-        subtitle="Reservations due to check in, with one-click check-in"
+        title="Today's arrivals"
+        description="Bookings due to arrive. Press Check in when the guest reaches the desk."
         actions={
           <input
             type="date"
@@ -142,7 +142,7 @@ export default function Arrivals() {
                               : "Assign a room first"
                           }
                         >
-                          Check in
+                          {busyId === reservation._id ? "Checking in…" : "Check in"}
                         </button>
                       </div>
                     </td>
